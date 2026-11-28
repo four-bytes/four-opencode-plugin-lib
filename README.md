@@ -41,6 +41,23 @@ No-op unless `CC_DEBUG=true`. Never throws.
 suffix: `debug-<scope>-YYYY-MM-DD.jsonl` (characters outside `[A-Za-z0-9._-]` become `_`).
 Use it for per-session logs.
 
+### `createThrottle(options)`
+
+Keyed throttle — returns `{ allow(key?), count(key?), reset(key?) }`. Each call is tracked
+per key (default `"default"`), so different keys never share a budget.
+
+```ts
+import { createThrottle } from "@four-bytes/opencode-plugin-lib";
+
+const throttle = createThrottle({ limit: 3, windowMs: 60_000 });
+if (throttle.allow("embeddings")) {
+  // at most 3 calls per key per minute
+}
+```
+
+Interval mode is just `limit` 1: pass `{ intervalMs }` instead — at most one call per key
+per `intervalMs`.
+
 ## License
 
 Apache-2.0
