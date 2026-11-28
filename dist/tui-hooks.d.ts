@@ -13,4 +13,5 @@
  */
 export declare function useServiceBus(service: string, sessionId: () => string | undefined, channel: string, onMessage: (payload: unknown) => void, opts?: {
     pollEndpoint?: string;
+    onResubscribe?: () => void;
 }): void;

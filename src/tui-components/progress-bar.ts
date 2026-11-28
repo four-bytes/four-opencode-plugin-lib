@@ -1,5 +1,9 @@
-import { For, createMemo } from "opentui:runtime-module:solid-js";
-import { jsx, jsxs } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
+import {
+  For,
+  createMemo,
+  jsx,
+  jsxs,
+} from "../opentui-runtime.js";
 
 export interface ProgressBarProps {
   current: number;

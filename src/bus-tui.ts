@@ -231,8 +231,8 @@ class ScopedBusTui extends BusTui {
  * no longer falls back to this class automatically.
  *
  * No WebSocket connection needed — messages flow through the shared
- * in-process EventBus. Wildcard patterns are NOT supported; use the
- * real Go bus for cross-process IPC and wildcard matching.
+ * in-process MemoryBus, which supports `+` wildcards and retained replay.
+ * Cross-process IPC still requires the real Go bus.
  */
 export class MemoryBusTui extends BusTui {
   private memorySubs: Map<string, Unsubscribe> = new Map();

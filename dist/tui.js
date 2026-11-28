@@ -1,33 +1,9 @@
 // @bun
-// src/event-bus.ts
-class EventBus {
-  listeners = new Map;
-  latest = new Map;
-  on(event, listener) {
-    if (!this.listeners.has(event))
-      this.listeners.set(event, new Set);
-    this.listeners.get(event).add(listener);
-    if (this.latest.has(event))
-      listener(this.latest.get(event));
-    return () => this.listeners.get(event)?.delete(listener);
-  }
-  emit(event, payload) {
-    this.latest.set(event, payload);
-    this.listeners.get(event)?.forEach((fn) => fn(payload));
-  }
-  clear() {
-    this.listeners.clear();
-    this.latest.clear();
-  }
-}
-
 // src/memory-bus.ts
 class MemoryBus {
   static instance = null;
-  bus;
-  constructor() {
-    this.bus = new EventBus;
-  }
+  listeners = new Map;
+  latest = new Map;
   static getInstance() {
     if (!MemoryBus.instance) {
       MemoryBus.instance = new MemoryBus;
@@ -40,18 +16,46 @@ class MemoryBus {
       payload,
       ts: Date.now()
     };
-    this.bus.emit(channel, envelope);
+    this.latest.set(channel, envelope);
+    for (const [pattern, callbacks] of [...this.listeners]) {
+      if (!matchPattern(pattern, channel))
+        continue;
+      for (const callback of [...callbacks]) {
+        if (!callbacks.has(callback))
+          continue;
+        try {
+          callback(envelope);
+        } catch {}
+      }
+    }
   }
   subscribe(pattern, callback) {
-    const listener = (data) => {
-      if (matchPattern(pattern, data.channel)) {
-        callback(data);
-      }
+    let callbacks = this.listeners.get(pattern);
+    if (!callbacks) {
+      callbacks = new Set;
+      this.listeners.set(pattern, callbacks);
+    }
+    const listener = (envelope) => callback(envelope);
+    for (const [channel, envelope] of [...this.latest]) {
+      if (!matchPattern(pattern, channel))
+        continue;
+      try {
+        listener(envelope);
+      } catch {}
+    }
+    callbacks.add(listener);
+    return () => {
+      const current = this.listeners.get(pattern);
+      if (!current)
+        return;
+      current.delete(listener);
+      if (current.size === 0)
+        this.listeners.delete(pattern);
     };
-    return this.bus.on(pattern, listener);
   }
   clear() {
-    this.bus.clear();
+    this.listeners.clear();
+    this.latest.clear();
   }
 }
 function matchPattern(pattern, channel) {
@@ -256,6 +260,7 @@ import { createSignal, createEffect, onMount, onCleanup } from "solid-js";
 function useServiceBus(service, sessionId, channel, onMessage, opts) {
   const [busTui, setBusTui] = createSignal(null);
   let pingTimer = null;
+  let subscribedBus = null;
   const cancelPingRetry = () => {
     if (pingTimer !== null) {
       clearInterval(pingTimer);
@@ -302,6 +307,10 @@ function useServiceBus(service, sessionId, channel, onMessage, opts) {
     cancelPingRetry();
     if (!b || !sid)
       return;
+    if (b !== subscribedBus) {
+      subscribedBus = b;
+      opts?.onResubscribe?.();
+    }
     const isMemoryBus = b instanceof MemoryBusTui;
     let confirmed = false;
     const unsub = b.forService(service).forSession(sid).subscribe(channel, (envelope) => {
@@ -375,6 +384,191 @@ function deriveProjectId(directory) {
   }
   return h.toString(16).padStart(8, "0");
 }
+// src/status-hook.ts
+import { createSignal as createSignal2 } from "solid-js";
+
+// src/status-store.ts
+var STATES = new Set([
+  "ok",
+  "warn",
+  "error",
+  "busy"
+]);
+function isState(value) {
+  return typeof value === "string" && STATES.has(value);
+}
+function unwrap(raw) {
+  if (raw && typeof raw === "object" && "payload" in raw) {
+    return raw.payload;
+  }
+  return raw;
+}
+function normalizeProgress(raw) {
+  if (!raw || typeof raw !== "object")
+    return;
+  const { current, total } = raw;
+  if (typeof current !== "number" || typeof total !== "number")
+    return;
+  if (!Number.isFinite(current) || !Number.isFinite(total))
+    return;
+  if (!(total > 0))
+    return;
+  return { current: Math.min(Math.max(current, 0), total), total };
+}
+function validPlugin(value) {
+  return typeof value === "string" && value.length > 0;
+}
+
+class StatusStore {
+  byPlugin = new Map;
+  apply(raw) {
+    const payload = unwrap(raw);
+    if (!payload || typeof payload !== "object")
+      return null;
+    const data = payload;
+    if (data.cleared === true) {
+      if (!validPlugin(data.plugin))
+        return null;
+      this.byPlugin.delete(data.plugin);
+      return { kind: "cleared", plugin: data.plugin };
+    }
+    if (!validPlugin(data.plugin))
+      return null;
+    if (!isState(data.state))
+      return null;
+    if (typeof data.summary !== "string")
+      return null;
+    const status = {
+      plugin: data.plugin,
+      state: data.state,
+      summary: data.summary.replace(/\s+/g, " ").trim(),
+      ts: typeof data.ts === "number" && Number.isFinite(data.ts) ? data.ts : Date.now()
+    };
+    const progress = normalizeProgress(data.progress);
+    if (progress)
+      status.progress = progress;
+    this.byPlugin.set(status.plugin, status);
+    return { kind: "status", status };
+  }
+  list() {
+    return [...this.byPlugin.values()];
+  }
+  get(plugin) {
+    return this.byPlugin.get(plugin);
+  }
+  clear() {
+    this.byPlugin.clear();
+  }
+}
+
+// src/status-view.ts
+var SEVERITY = {
+  busy: 0,
+  error: 1,
+  warn: 2,
+  ok: 3
+};
+function compareStatuses(a, b) {
+  const bySeverity = SEVERITY[a.state] - SEVERITY[b.state];
+  if (bySeverity !== 0)
+    return bySeverity;
+  if (a.plugin < b.plugin)
+    return -1;
+  if (a.plugin > b.plugin)
+    return 1;
+  return 0;
+}
+function sortStatuses(statuses) {
+  return [...statuses].sort(compareStatuses);
+}
+
+// src/status-toast.ts
+var REGISTRY_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/status-toast");
+function registry() {
+  const globalStore = globalThis;
+  let set = globalStore[REGISTRY_KEY];
+  if (!set) {
+    set = new Set;
+    globalStore[REGISTRY_KEY] = set;
+  }
+  return set;
+}
+var MAX_TRACKED_TOASTS = 1000;
+function statusToastKey(status) {
+  return JSON.stringify([status.plugin, status.state, status.summary]);
+}
+function isToastingState(state) {
+  return state === "warn" || state === "error";
+}
+function remember(key) {
+  const set = registry();
+  if (set.size >= MAX_TRACKED_TOASTS) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined)
+      set.delete(oldest);
+  }
+  set.add(key);
+}
+function notifyStatus(toast, status) {
+  if (status.state === "ok") {
+    forgetStatusToasts(status.plugin);
+    return;
+  }
+  if (!toast)
+    return;
+  if (!isToastingState(status.state))
+    return;
+  const set = registry();
+  const key = statusToastKey(status);
+  if (set.has(key))
+    return;
+  const variant = status.state === "error" ? "error" : "warning";
+  try {
+    toast(`${status.plugin}: ${status.summary}`, variant);
+  } catch {
+    return;
+  }
+  remember(key);
+}
+function forgetStatusToasts(plugin) {
+  const set = registry();
+  for (const key of [...set]) {
+    try {
+      const parsed = JSON.parse(key);
+      if (Array.isArray(parsed) && parsed[0] === plugin)
+        set.delete(key);
+    } catch {}
+  }
+}
+
+// src/status-hook.ts
+function createStatusController(toast) {
+  const store = new StatusStore;
+  const [statuses, setStatuses] = createSignal2([]);
+  function apply(payload) {
+    const update = store.apply(payload);
+    if (!update)
+      return;
+    if (update.kind === "status") {
+      notifyStatus(toast, update.status);
+    } else {
+      forgetStatusToasts(update.plugin);
+    }
+    setStatuses(sortStatuses(store.list()));
+  }
+  function reset() {
+    store.clear();
+    setStatuses([]);
+  }
+  return { statuses, apply, reset };
+}
+function usePluginStatuses(opts) {
+  const controller = createStatusController(opts?.toast);
+  useServiceBus("status", () => "plugin", "+", controller.apply, {
+    onResubscribe: controller.reset
+  });
+  return controller.statuses;
+}
 // src/tui.ts
 function useProjectBus(service, directory, channel, onMessage) {
   const projectId = deriveProjectId(directory);
@@ -383,6 +577,7 @@ function useProjectBus(service, directory, channel, onMessage) {
 export {
   useServiceBus,
   useProjectBus,
+  usePluginStatuses,
   deriveProjectId,
   MemoryBusTui,
   BusTui

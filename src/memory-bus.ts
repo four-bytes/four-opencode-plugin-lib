@@ -1,21 +1,17 @@
-import { EventBus } from "./event-bus.js";
 import type { BusEnvelope, BusCallback, Unsubscribe } from "./types.js";
 
 /**
  * In-memory fallback for BusClient and BusTui.
- * Uses the existing EventBus as a shared singleton.
- * Works within the same process only — no cross-process IPC.
  *
- * Wildcard patterns (`+`) are NOT supported — only exact channel match.
- * Use the real Go bus for cross-process and wildcard subscriptions.
+ * Works within the same process only — no cross-process IPC. Wildcard
+ * patterns (`+`) are supported and the latest envelope per channel is
+ * replayed to new subscribers (retained), matching the Go bus closely
+ * enough for status subscriptions.
  */
 class MemoryBus {
   private static instance: MemoryBus | null = null;
-  private bus: EventBus;
-
-  private constructor() {
-    this.bus = new EventBus();
-  }
+  private listeners = new Map<string, Set<BusCallback>>();
+  private latest = new Map<string, BusEnvelope>();
 
   static getInstance(): MemoryBus {
     if (!MemoryBus.instance) {
@@ -30,33 +26,65 @@ class MemoryBus {
       payload,
       ts: Date.now(),
     };
-    this.bus.emit(channel, envelope);
+    this.latest.set(channel, envelope);
+    // Snapshot the live maps so subscribers added during this publish do not
+    // receive the envelope twice (once here, once from their own replay).
+    for (const [pattern, callbacks] of [...this.listeners]) {
+      if (!matchPattern(pattern, channel)) continue;
+      for (const callback of [...callbacks]) {
+        // Skip subscribers removed during this publish.
+        if (!callbacks.has(callback)) continue;
+        // Isolate subscriber failures so one throw cannot block the rest.
+        try {
+          callback(envelope);
+        } catch {
+          // Ignore subscriber errors.
+        }
+      }
+    }
   }
 
   subscribe(pattern: string, callback: BusCallback): Unsubscribe {
-    // Simple exact-match (no wildcards in memory fallback).
-    // The listener is registered on EventBus with the exact pattern string.
-    // It only fires when emit() is called with the same channel name.
-    // The matchPattern check is defensive for consistency.
-    const listener = (data: BusEnvelope) => {
-      if (matchPattern(pattern, data.channel)) {
-        callback(data);
+    let callbacks = this.listeners.get(pattern);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.listeners.set(pattern, callbacks);
+    }
+    // One wrapper per subscription so registering the same callback twice
+    // keeps two independent registrations (the first unsubscribe removes one).
+    const listener: BusCallback = (envelope) => callback(envelope);
+
+    // Retained replay: deliver the latest envelope for every matching channel.
+    for (const [channel, envelope] of [...this.latest]) {
+      if (!matchPattern(pattern, channel)) continue;
+      try {
+        listener(envelope);
+      } catch {
+        // Isolate replay failures.
       }
+    }
+
+    // Register only after replay so a throwing callback cannot leave a
+    // registered subscription behind without an unsubscribe handle.
+    callbacks.add(listener);
+
+    return () => {
+      const current = this.listeners.get(pattern);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) this.listeners.delete(pattern);
     };
-    return this.bus.on(pattern, listener);
   }
 
   clear(): void {
-    this.bus.clear();
+    this.listeners.clear();
+    this.latest.clear();
   }
 }
 
 /**
  * Match a channel name against a pattern.
  * `+` matches exactly one path segment.
- * NOTE: In the memory fallback, this only works for exact patterns
- * because EventBus uses exact event-name matching. Cross-process
- * wildcard matching requires the real Go bus.
  */
 function matchPattern(pattern: string, channel: string): boolean {
   const patSegs = pattern.split("/");
