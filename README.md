@@ -32,6 +32,15 @@ Creates a toast function bound to a plugin client. Silently swallows all errors 
 
 Returns: `(message: string, variant?: "info" | "success" | "warning" | "error", title?: string) => void`
 
+### `createJsonlLogger(pluginName, options?)`
+
+Writes one JSON line per event to `~/.cache/opencode/<pluginName>/debug-YYYY-MM-DD.jsonl`.
+No-op unless `CC_DEBUG=true`. Never throws.
+
+`options.scope?: () => string | undefined` is evaluated on every write and appends a
+suffix: `debug-<scope>-YYYY-MM-DD.jsonl` (characters outside `[A-Za-z0-9._-]` become `_`).
+Use it for per-session logs.
+
 ## License
 
 Apache-2.0
