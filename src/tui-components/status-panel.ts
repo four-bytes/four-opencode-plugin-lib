@@ -8,7 +8,7 @@ import {
   jsx,
   jsxs,
 } from "../opentui-runtime.js";
-import { ProgressBar } from "./progress-bar";
+import { ProgressBar } from "./progress-bar.js";
 import { statusPanelGuard } from "../status-guard.js";
 import {
   buildStatusRows,

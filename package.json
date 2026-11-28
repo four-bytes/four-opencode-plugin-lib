@@ -1,12 +1,13 @@
 {
   "name": "@four-bytes/opencode-plugin-lib",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Shared utilities for opencode plugins — toast wrapper, helpers",
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
     "build": "bun run scripts/build.ts",
+    "check:tui-consumer": "bun run scripts/check-tui-consumer.ts",
     "prepublishOnly": "bun run build"
   },
   "keywords": [
@@ -42,7 +43,11 @@
       "import": "./dist/tui.js",
       "types": "./dist/tui.d.ts"
     },
-    "./tui-components": "./src/tui-components/index.ts"
+    "./tui-components": {
+      "types": "./dist/tui-components/index.d.ts",
+      "import": "./dist/tui-components/index.js",
+      "default": "./dist/tui-components/index.js"
+    }
   },
   "files": [
     "dist/",
