@@ -2,6 +2,8 @@ export { createToast } from "./toast";
 export type { ToastVariant } from "./toast";
 export { createJsonlLogger } from "./logger";
 export type { DebugEvent, JsonlLogger } from "./logger";
+export { createThrottle } from "./throttle";
+export type { Throttle, ThrottleOptions } from "./throttle";
 export { LRUCache, sessionCache } from "./cache";
 export { EventBus } from "./event-bus";
 export type { BusEnvelope, BusHealth, PortInfo, BusCallback, Unsubscribe } from "./types";
