@@ -33,8 +33,27 @@ if (!tuiResult.success) {
   process.exit(1);
 }
 
-// TUI components now ship as raw .ts with `opentui:runtime-module:*` virtual-id
-// imports (no JSX, no build step) — see src/virtual-modules.d.ts and tui.ts.
+// TUI components subpath. The components use no JSX, but they do import the
+// `opentui:runtime-module:*` virtual ids that only exist inside the OpenCode
+// TUI process, so those stay external. Ship compiled JS plus the declarations
+// from tsc below instead of the raw TypeScript sources: consumers must never
+// type-check (or transpile) library internals.
+const componentsResult = await build({
+  entrypoints: ["src/tui-components/index.ts"],
+  outdir: "dist",
+  target: "bun",
+  format: "esm",
+  naming: { entry: "tui-components/index.js" },
+  external: [
+    "opentui:runtime-module:solid-js",
+    "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime",
+    "@opentui/core",
+  ],
+});
+if (!componentsResult.success) {
+  console.error("TUI components build failed:", componentsResult.logs);
+  process.exit(1);
+}
 
 // Generate declarations with tsc
 const { spawnSync } = await import("child_process");
