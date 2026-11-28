@@ -12,6 +12,18 @@ export type {
 
 export { deriveProjectId } from "./derive-project-id.js";
 
+// Plugin status (TUI) — kept type-only so no node fs leaks into the bundle.
+export { usePluginStatuses } from "./status-hook.js";
+export type {
+  PluginStatus,
+  PluginStatusState,
+  StatusProgress,
+  ReportStatusInput,
+  StatusCleared,
+  StatusPayload,
+} from "./status.js";
+export type { StatusToast } from "./status-toast.js";
+
 import { useServiceBus } from "./tui-hooks.js";
 import { deriveProjectId } from "./derive-project-id.js";
 

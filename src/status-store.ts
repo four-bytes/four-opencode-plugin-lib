@@ -1,0 +1,91 @@
+// ---------------------------------------------------------------------------
+// Pure retained-status registry. No solid imports, no node imports.
+// Consumes bus payloads (or envelopes) and keeps the latest status per plugin.
+// ---------------------------------------------------------------------------
+
+import type { PluginStatus, PluginStatusState, StatusProgress } from "./status.js";
+
+export type StatusUpdate =
+  | { kind: "status"; status: PluginStatus }
+  | { kind: "cleared"; plugin: string }
+  | null;
+
+const STATES: ReadonlySet<string> = new Set([
+  "ok",
+  "warn",
+  "error",
+  "busy",
+]);
+
+function isState(value: unknown): value is PluginStatusState {
+  return typeof value === "string" && STATES.has(value);
+}
+
+function unwrap(raw: unknown): unknown {
+  if (raw && typeof raw === "object" && "payload" in raw) {
+    return (raw as { payload: unknown }).payload;
+  }
+  return raw;
+}
+
+function normalizeProgress(raw: unknown): StatusProgress | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { current, total } = raw as Record<string, unknown>;
+  if (typeof current !== "number" || typeof total !== "number") return undefined;
+  if (!Number.isFinite(current) || !Number.isFinite(total)) return undefined;
+  if (!(total > 0)) return undefined;
+  return { current, total };
+}
+
+function validPlugin(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+export class StatusStore {
+  private readonly byPlugin = new Map<string, PluginStatus>();
+
+  apply(raw: unknown): StatusUpdate {
+    const payload = unwrap(raw);
+    if (!payload || typeof payload !== "object") return null;
+
+    const data = payload as Record<string, unknown>;
+
+    if (data.cleared === true) {
+      if (!validPlugin(data.plugin)) return null;
+      this.byPlugin.delete(data.plugin);
+      return { kind: "cleared", plugin: data.plugin };
+    }
+
+    if (!validPlugin(data.plugin)) return null;
+    if (!isState(data.state)) return null;
+    if (typeof data.summary !== "string") return null;
+
+    const status: PluginStatus = {
+      plugin: data.plugin,
+      state: data.state,
+      summary: data.summary,
+      ts:
+        typeof data.ts === "number" && Number.isFinite(data.ts)
+          ? data.ts
+          : Date.now(),
+    };
+
+    const progress = normalizeProgress(data.progress);
+    if (progress) status.progress = progress;
+
+    this.byPlugin.set(status.plugin, status);
+    return { kind: "status", status };
+  }
+
+  list(): PluginStatus[] {
+    return [...this.byPlugin.values()];
+  }
+
+  get(plugin: string): PluginStatus | undefined {
+    return this.byPlugin.get(plugin);
+  }
+
+  clear(): void {
+    this.byPlugin.clear();
+  }
+}

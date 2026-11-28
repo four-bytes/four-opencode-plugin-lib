@@ -66,6 +66,69 @@ Interval mode is just `{ intervalMs }` (limit 1) — at most one call per key pe
 `count(key, windowMs)` prunes stale entries as a side effect, so call it with the same
 window as the governing `allow` rule (or a larger one).
 
+### `reportStatus(input)` / `clearStatus(plugin)`
+
+Publishes a **retained** plugin status over the plugin bus (`status/plugin/<plugin>`),
+so a TUI that attaches later still sees the current state. Falls back to the in-memory
+bus when the Go bus is unavailable. `detail` is written to the JSONL logger only — the
+API never writes to stdout/stderr. Publishing never throws.
+
+```ts
+import {
+  createStatusReporter,
+  createJsonlLogger,
+} from "@four-bytes/opencode-plugin-lib";
+
+const status = createStatusReporter({
+  logger: createJsonlLogger("my-plugin"),
+});
+
+await status.reportStatus({
+  plugin: "mail",
+  state: "busy", // "ok" | "warn" | "error" | "busy"
+  summary: "Syncing inbox",
+  detail: "UIDVALIDITY changed", // JSONL log only
+  progress: { current: 3, total: 10 },
+});
+
+await status.reportStatus({
+  plugin: "mail",
+  state: "ok",
+  summary: "Inbox synced",
+});
+
+await status.clearStatus("mail");
+```
+
+`createStatusReporter` accepts an optional `publisher` (anything with
+`publish(channel, payload)`) and `logger`; the module-level `reportStatus` /
+`clearStatus` exports use a lazily created default reporter.
+
+### TUI: `usePluginStatuses` + `StatusPanel` / `StatusLine`
+
+```tsx
+import { usePluginStatuses } from "@four-bytes/opencode-plugin-lib/tui";
+import { StatusPanel, StatusLine } from "@four-bytes/opencode-plugin-lib/tui-components";
+import { createToast } from "@four-bytes/opencode-plugin-lib";
+
+const tui = (api) => {
+  const toast = createToast(api, "Status");
+  const statuses = usePluginStatuses({ toast }); // warn/error toast once
+  api.slots.register({
+    slots: {
+      home_bottom: () => <StatusPanel statuses={statuses()} />,
+      sidebar_content: () => <StatusLine statuses={statuses()} />,
+    },
+  });
+};
+```
+
+- `StatusPanel`: one line per plugin — `<symbol> <plugin>: <summary>` with `✓` ok,
+  `⚠` warn, `✗` error, `⟳` busy, plus an optional progress bar.
+- `StatusLine`: sidebar variant, same format but only `warn` / `error` / `busy`.
+- Only one mounted `StatusPanel` / `StatusLine` instance renders (global render guard).
+- `warn` / `error` statuses toast once after a TUI attaches; `ok` / `busy` never toast.
+
 ## License
 
 Apache-2.0
