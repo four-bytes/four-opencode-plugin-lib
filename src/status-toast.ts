@@ -29,12 +29,25 @@ function registry(): Set<string> {
   return set;
 }
 
+/** Upper bound so a stream of changing summaries cannot grow memory forever. */
+const MAX_TRACKED_TOASTS = 1000;
+
+/** JSON-encode the tuple so distinct (plugin, state, summary) values never collide. */
 export function statusToastKey(status: PluginStatus): string {
-  return `${status.plugin}\u0000${status.state}\u0000${status.summary}`;
+  return JSON.stringify([status.plugin, status.state, status.summary]);
 }
 
 function isToastingState(state: PluginStatusState): boolean {
   return state === "warn" || state === "error";
+}
+
+function remember(key: string): void {
+  const set = registry();
+  if (set.size >= MAX_TRACKED_TOASTS) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(key);
 }
 
 /**
@@ -47,7 +60,7 @@ export function shouldToastStatus(status: PluginStatus): boolean {
   const set = registry();
   const key = statusToastKey(status);
   if (set.has(key)) return false;
-  set.add(key);
+  remember(key);
   return true;
 }
 
@@ -55,22 +68,38 @@ export function notifyStatus(
   toast: StatusToast | undefined,
   status: PluginStatus,
 ): void {
+  // ok re-arms warn/error toasts so a recovery followed by a fresh failure
+  // with the same summary can toast again. clearStatus forgets them too.
+  if (status.state === "ok") {
+    forgetStatusToasts(status.plugin);
+    return;
+  }
   if (!toast) return;
-  if (!shouldToastStatus(status)) return;
+  if (!isToastingState(status.state)) return;
+  const set = registry();
+  const key = statusToastKey(status);
+  if (set.has(key)) return;
+
   const variant: ToastVariant =
     status.state === "error" ? "error" : "warning";
   try {
     toast(`${status.plugin}: ${status.summary}`, variant);
   } catch {
-    // A failing toast must never break status handling.
+    // Do not remember a failed toast — a later update may succeed.
+    return;
   }
+  remember(key);
 }
 
 export function forgetStatusToasts(plugin: string): void {
   const set = registry();
-  const prefix = `${plugin}\u0000`;
   for (const key of [...set]) {
-    if (key.startsWith(prefix)) set.delete(key);
+    try {
+      const parsed = JSON.parse(key) as unknown;
+      if (Array.isArray(parsed) && parsed[0] === plugin) set.delete(key);
+    } catch {
+      // Ignore keys not written by statusToastKey.
+    }
   }
 }
 

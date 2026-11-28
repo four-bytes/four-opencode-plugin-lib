@@ -19,10 +19,14 @@ export function useServiceBus(
   sessionId: () => string | undefined,
   channel: string,
   onMessage: (payload: unknown) => void,
-  opts?: { pollEndpoint?: string },
+  opts?: { pollEndpoint?: string; onResubscribe?: () => void },
 ): void {
   const [busTui, setBusTui] = createSignal<BusTui | null>(null);
   let pingTimer: ReturnType<typeof setInterval> | null = null;
+  // Tracks the transport that currently backs the subscription. When it is
+  // replaced (e.g. MemoryBusTui fallback → real BusTui), retained state from
+  // the old transport must be reconciled by the consumer.
+  let subscribedBus: BusTui | null = null;
 
   const cancelPingRetry = () => {
     if (pingTimer !== null) {
@@ -73,6 +77,12 @@ export function useServiceBus(
     const sid = sessionId();
     cancelPingRetry();
     if (!b || !sid) return;
+
+    if (b !== subscribedBus) {
+      subscribedBus = b;
+      // New transport: drop any retained state that came from the old one.
+      opts?.onResubscribe?.();
+    }
 
     // Skip WebSocket ping for in-memory bus
     const isMemoryBus = b instanceof MemoryBusTui;

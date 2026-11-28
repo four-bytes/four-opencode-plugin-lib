@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -78,8 +78,10 @@ describe("status reporter", () => {
     expect((published[0]!.payload as Event).detail).toBeUndefined();
   });
 
-  it("substitutes slashes in plugin names for the channel", () => {
-    expect(statusChannel("a/b")).toBe("status/plugin/a_b");
+  it("encodes plugin ids so distinct names never share a channel", () => {
+    expect(statusChannel("a/b")).toBe("status/plugin/a%2Fb");
+    expect(statusChannel("a_b")).toBe("status/plugin/a_b");
+    expect(statusChannel("a/b")).not.toBe(statusChannel("a_b"));
   });
 
   it("publishes a cleared tombstone and logs status-clear", async () => {
@@ -141,6 +143,42 @@ describe("status reporter", () => {
 
     await reporter.reportStatus({ plugin: "async", state: "ok", summary: "ok" });
     expect(published[0]!.channel).toBe(statusChannel("async"));
+  });
+
+  it("serializes concurrent publishes in call order", async () => {
+    const order: string[] = [];
+    let releaseFirst: (() => void) | undefined;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const reporter = createStatusReporter({
+      publisher: {
+        async publish(_channel, payload) {
+          const summary = (payload as { summary: string }).summary;
+          if (summary === "first") await firstGate;
+          order.push(summary);
+        },
+      },
+      logger: silentLogger,
+      now: () => 1,
+    });
+
+    const first = reporter.reportStatus({
+      plugin: "q",
+      state: "busy",
+      summary: "first",
+    });
+    const second = reporter.reportStatus({
+      plugin: "q",
+      state: "ok",
+      summary: "second",
+    });
+
+    releaseFirst?.();
+    await Promise.all([first, second]);
+
+    expect(order).toEqual(["first", "second"]);
   });
 
   it("keeps the latest progress when a status is updated", async () => {
@@ -270,7 +308,7 @@ describe("module-level reportStatus", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "status-module-"));
     process.env.HOME = home;
-    process.env.CC_DEBUG = "false";
+    process.env.CC_DEBUG = "true";
     logs = [];
 
     console.log = (...args: unknown[]) => {
@@ -310,12 +348,21 @@ describe("module-level reportStatus", () => {
     home = null;
   });
 
-  it("writes nothing to stdout or stderr", async () => {
+  it("writes nothing to stdout or stderr but does log the status", async () => {
     await reportStatusModule({
       plugin: "module-level",
       state: "ok",
       summary: "fine",
     });
     expect(logs).toEqual([]);
+
+    // Prove the call actually did work (published/logged), not just stayed quiet.
+    const dir = join(home!, ".cache", "opencode", "plugin-status");
+    const files = readdirSync(dir);
+    const lines = files
+      .map((file) => readFileSync(join(dir, file), "utf-8"))
+      .join("");
+    expect(lines).toContain('"type":"status"');
+    expect(lines).toContain('"plugin":"module-level"');
   });
 });

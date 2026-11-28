@@ -41,7 +41,9 @@ export type StatusPayload = PluginStatus | StatusCleared;
 export const STATUS_CHANNEL_PREFIX = "status/plugin";
 
 export function statusChannel(plugin: string): string {
-  return `${STATUS_CHANNEL_PREFIX}/${plugin.replace(/\//g, "_")}`;
+  // Encode the plugin segment so distinct ids (`a/b` vs `a_b`) never share a
+  // retained channel. encodeURIComponent is reversible and leaves `-_.!~*'()`.
+  return `${STATUS_CHANNEL_PREFIX}/${encodeURIComponent(plugin)}`;
 }
 
 export interface StatusPublisher {
@@ -62,7 +64,11 @@ export interface StatusReporter {
 
 const DEFAULT_LOGGER_NAME = "plugin-status";
 
+const FALLBACK_RETRY_MS = 30_000;
+
 let cachedPublisher: Promise<StatusPublisher> | null = null;
+let cachedIsFallback = false;
+let fallbackRetryAt = 0;
 let cachedDefaultLogger: JsonlLogger | null = null;
 
 function getDefaultLogger(): JsonlLogger {
@@ -78,15 +84,30 @@ function getDefaultLogger(): JsonlLogger {
  * in-memory client when the Go bus binary is unavailable.
  */
 function getDefaultPublisher(): Promise<StatusPublisher> {
-  if (!cachedPublisher) {
-    cachedPublisher = BusClient.connect({ onWarn: () => {} })
-      .then((client) => client as StatusPublisher)
-      .catch((error) => {
-        cachedPublisher = null;
-        throw error;
-      });
+  if (cachedPublisher) {
+    // Cache a real bus client for the process lifetime, but re-resolve a
+    // process-local fallback after a short delay so a transient spawn race
+    // (e.g. another instance starting the Go bus) can recover.
+    if (!cachedIsFallback || Date.now() < fallbackRetryAt) {
+      return cachedPublisher;
+    }
+    cachedPublisher = null;
   }
-  return cachedPublisher;
+
+  let attempt: Promise<StatusPublisher>;
+  attempt = BusClient.connect({ onWarn: () => {} })
+    .then((client) => {
+      cachedIsFallback = client.activePort === 0;
+      if (cachedIsFallback) fallbackRetryAt = Date.now() + FALLBACK_RETRY_MS;
+      return client as StatusPublisher;
+    })
+    .catch((error) => {
+      if (cachedPublisher === attempt) cachedPublisher = null;
+      throw error;
+    });
+
+  cachedPublisher = attempt;
+  return attempt;
 }
 
 export function createStatusReporter(
@@ -120,21 +141,36 @@ export function createStatusReporter(
     }
   }
 
-  async function publish(
+  // Serialize publishes so concurrent calls cannot arrive out of order and
+  // leave the retained channel on an older state (or resurrect a cleared one).
+  let publishChain: Promise<void> = Promise.resolve();
+
+  function enqueue(task: () => Promise<void>): Promise<void> {
+    const run = publishChain.then(task, task);
+    publishChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  function publish(
     channel: string,
     payload: StatusPayload,
     logger: JsonlLogger,
   ): Promise<void> {
-    try {
-      const pub = await publisher();
-      await pub.publish(channel, payload);
-    } catch (error) {
-      safeLog(logger, "status-publish-error", {
-        plugin: payload.plugin,
-        error: error instanceof Error ? error.message : String(error),
-        ts: timestamp(),
-      });
-    }
+    return enqueue(async () => {
+      try {
+        const pub = await publisher();
+        await pub.publish(channel, payload);
+      } catch (error) {
+        safeLog(logger, "status-publish-error", {
+          plugin: payload.plugin,
+          error: error instanceof Error ? error.message : String(error),
+          ts: timestamp(),
+        });
+      }
+    });
   }
 
   async function reportStatus(input: ReportStatusInput): Promise<void> {

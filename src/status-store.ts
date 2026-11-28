@@ -34,7 +34,8 @@ function normalizeProgress(raw: unknown): StatusProgress | undefined {
   if (typeof current !== "number" || typeof total !== "number") return undefined;
   if (!Number.isFinite(current) || !Number.isFinite(total)) return undefined;
   if (!(total > 0)) return undefined;
-  return { current, total };
+  // Clamp so out-of-range values cannot render labels above 100% or below 0%.
+  return { current: Math.min(Math.max(current, 0), total), total };
 }
 
 function validPlugin(value: unknown): value is string {
@@ -63,7 +64,9 @@ export class StatusStore {
     const status: PluginStatus = {
       plugin: data.plugin,
       state: data.state,
-      summary: data.summary,
+      // Collapse whitespace so a multi-line error message cannot break the
+      // one-line-per-plugin layout.
+      summary: data.summary.replace(/\s+/g, " ").trim(),
       ts:
         typeof data.ts === "number" && Number.isFinite(data.ts)
           ? data.ts

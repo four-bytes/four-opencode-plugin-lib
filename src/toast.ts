@@ -53,7 +53,7 @@ export function createToast(
   defaultTitle: string,
 ): (message: string, variant?: ToastVariant, title?: string) => void {
   return (message: string, variant: ToastVariant = "info", title?: string): void => {
-    const resolvedTitle = title ?? defaultTitle;
+    const resolvedTitle = title || defaultTitle;
     try {
       if (isTuiToastTarget(target)) {
         target.ui.toast({ message, variant, title: resolvedTitle });

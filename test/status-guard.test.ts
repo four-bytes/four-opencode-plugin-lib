@@ -45,12 +45,49 @@ describe("createRenderGuard", () => {
   });
 
   it("keeps panel and line guards independent", () => {
-    const id = uniqueName("instance");
+    const panelId = uniqueName("panel");
+    const lineId = uniqueName("line");
 
-    expect(statusPanelGuard.claim(id)).toBe(true);
-    expect(statusLineGuard.claim(id)).toBe(true);
+    expect(statusPanelGuard.claim(panelId)).toBe(true);
+    expect(statusLineGuard.claim(lineId)).toBe(true);
+    expect(statusPanelGuard.owner()).toBe(panelId);
+    expect(statusLineGuard.owner()).toBe(lineId);
 
-    statusPanelGuard.release(id);
-    statusLineGuard.release(id);
+    statusPanelGuard.release(panelId);
+    statusLineGuard.release(lineId);
+  });
+
+  it("notifies a denied instance when the owner releases", () => {
+    const guard = createRenderGuard(uniqueName("guard"));
+    let reClaimed = false;
+    const stop = guard.onChange(() => {
+      reClaimed = guard.claim("b");
+    });
+
+    expect(guard.claim("a")).toBe(true);
+    expect(guard.claim("b")).toBe(false);
+
+    guard.release("a");
+    expect(reClaimed).toBe(true);
+    expect(guard.owner()).toBe("b");
+
+    stop();
+    guard.release("b");
+    expect(guard.owner()).toBeUndefined();
+  });
+
+  it("does not notify on a non-owner release", () => {
+    const guard = createRenderGuard(uniqueName("guard"));
+    let notified = 0;
+    const stop = guard.onChange(() => {
+      notified += 1;
+    });
+
+    guard.claim("a");
+    guard.release("b");
+
+    expect(notified).toBe(0);
+    stop();
+    guard.release("a");
   });
 });

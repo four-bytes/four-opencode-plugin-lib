@@ -17,11 +17,16 @@ class MemoryBus {
       ts: Date.now()
     };
     this.latest.set(channel, envelope);
-    for (const [pattern, callbacks] of this.listeners) {
+    for (const [pattern, callbacks] of [...this.listeners]) {
       if (!matchPattern(pattern, channel))
         continue;
-      for (const callback of callbacks)
-        callback(envelope);
+      for (const callback of [...callbacks]) {
+        if (!callbacks.has(callback))
+          continue;
+        try {
+          callback(envelope);
+        } catch {}
+      }
     }
   }
   subscribe(pattern, callback) {
@@ -30,16 +35,20 @@ class MemoryBus {
       callbacks = new Set;
       this.listeners.set(pattern, callbacks);
     }
-    callbacks.add(callback);
-    for (const [channel, envelope] of this.latest) {
-      if (matchPattern(pattern, channel))
-        callback(envelope);
+    const listener = (envelope) => callback(envelope);
+    for (const [channel, envelope] of [...this.latest]) {
+      if (!matchPattern(pattern, channel))
+        continue;
+      try {
+        listener(envelope);
+      } catch {}
     }
+    callbacks.add(listener);
     return () => {
       const current = this.listeners.get(pattern);
       if (!current)
         return;
-      current.delete(callback);
+      current.delete(listener);
       if (current.size === 0)
         this.listeners.delete(pattern);
     };
@@ -251,6 +260,7 @@ import { createSignal, createEffect, onMount, onCleanup } from "solid-js";
 function useServiceBus(service, sessionId, channel, onMessage, opts) {
   const [busTui, setBusTui] = createSignal(null);
   let pingTimer = null;
+  let subscribedBus = null;
   const cancelPingRetry = () => {
     if (pingTimer !== null) {
       clearInterval(pingTimer);
@@ -297,6 +307,10 @@ function useServiceBus(service, sessionId, channel, onMessage, opts) {
     cancelPingRetry();
     if (!b || !sid)
       return;
+    if (b !== subscribedBus) {
+      subscribedBus = b;
+      opts?.onResubscribe?.();
+    }
     const isMemoryBus = b instanceof MemoryBusTui;
     let confirmed = false;
     const unsub = b.forService(service).forSession(sid).subscribe(channel, (envelope) => {
@@ -399,7 +413,7 @@ function normalizeProgress(raw) {
     return;
   if (!(total > 0))
     return;
-  return { current, total };
+  return { current: Math.min(Math.max(current, 0), total), total };
 }
 function validPlugin(value) {
   return typeof value === "string" && value.length > 0;
@@ -427,7 +441,7 @@ class StatusStore {
     const status = {
       plugin: data.plugin,
       state: data.state,
-      summary: data.summary,
+      summary: data.summary.replace(/\s+/g, " ").trim(),
       ts: typeof data.ts === "number" && Number.isFinite(data.ts) ? data.ts : Date.now()
     };
     const progress = normalizeProgress(data.progress);
@@ -479,47 +493,59 @@ function registry() {
   }
   return set;
 }
+var MAX_TRACKED_TOASTS = 1000;
 function statusToastKey(status) {
-  return `${status.plugin}\x00${status.state}\x00${status.summary}`;
+  return JSON.stringify([status.plugin, status.state, status.summary]);
 }
 function isToastingState(state) {
   return state === "warn" || state === "error";
 }
-function shouldToastStatus(status) {
+function remember(key) {
+  const set = registry();
+  if (set.size >= MAX_TRACKED_TOASTS) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined)
+      set.delete(oldest);
+  }
+  set.add(key);
+}
+function notifyStatus(toast, status) {
+  if (status.state === "ok") {
+    forgetStatusToasts(status.plugin);
+    return;
+  }
+  if (!toast)
+    return;
   if (!isToastingState(status.state))
-    return false;
+    return;
   const set = registry();
   const key = statusToastKey(status);
   if (set.has(key))
-    return false;
-  set.add(key);
-  return true;
-}
-function notifyStatus(toast, status) {
-  if (!toast)
-    return;
-  if (!shouldToastStatus(status))
     return;
   const variant = status.state === "error" ? "error" : "warning";
   try {
     toast(`${status.plugin}: ${status.summary}`, variant);
-  } catch {}
+  } catch {
+    return;
+  }
+  remember(key);
 }
 function forgetStatusToasts(plugin) {
   const set = registry();
-  const prefix = `${plugin}\x00`;
   for (const key of [...set]) {
-    if (key.startsWith(prefix))
-      set.delete(key);
+    try {
+      const parsed = JSON.parse(key);
+      if (Array.isArray(parsed) && parsed[0] === plugin)
+        set.delete(key);
+    } catch {}
   }
 }
 
 // src/status-hook.ts
-function usePluginStatuses(opts) {
+function createStatusController(toast) {
   const store = new StatusStore;
   const [statuses, setStatuses] = createSignal2([]);
-  const toast = opts?.toast;
-  useServiceBus("status", () => "plugin", "+", (payload) => {
+  function apply(payload) {
     const update = store.apply(payload);
     if (!update)
       return;
@@ -529,8 +555,19 @@ function usePluginStatuses(opts) {
       forgetStatusToasts(update.plugin);
     }
     setStatuses(sortStatuses(store.list()));
+  }
+  function reset() {
+    store.clear();
+    setStatuses([]);
+  }
+  return { statuses, apply, reset };
+}
+function usePluginStatuses(opts) {
+  const controller = createStatusController(opts?.toast);
+  useServiceBus("status", () => "plugin", "+", controller.apply, {
+    onResubscribe: controller.reset
   });
-  return statuses;
+  return controller.statuses;
 }
 // src/tui.ts
 function useProjectBus(service, directory, channel, onMessage) {

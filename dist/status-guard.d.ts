@@ -4,6 +4,8 @@ export interface RenderGuard {
     /** Release the slot only when the caller currently owns it. */
     release(instanceId: string): void;
     owner(): string | undefined;
+    /** Notified when the slot is released, so denied instances can re-claim. */
+    onChange(listener: () => void): () => void;
 }
 export declare function createRenderGuard(name: string): RenderGuard;
 export declare const statusPanelGuard: RenderGuard;

@@ -1,6 +1,7 @@
 import type { ToastVariant } from "./toast.js";
 import type { PluginStatus } from "./status.js";
 export type StatusToast = (message: string, variant?: ToastVariant, title?: string) => void;
+/** JSON-encode the tuple so distinct (plugin, state, summary) values never collide. */
 export declare function statusToastKey(status: PluginStatus): string;
 /**
  * Returns true only the first time a warn/error key is seen. ok/busy never

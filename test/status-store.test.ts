@@ -105,6 +105,37 @@ describe("StatusStore", () => {
     expect(store.get("stringy")?.progress).toBeUndefined();
   });
 
+  it("clamps out-of-range progress values", () => {
+    const store = new StatusStore();
+
+    store.apply({
+      plugin: "over",
+      state: "busy",
+      summary: "s",
+      progress: { current: 12, total: 10 },
+    });
+    expect(store.get("over")?.progress).toEqual({ current: 10, total: 10 });
+
+    store.apply({
+      plugin: "under",
+      state: "busy",
+      summary: "s",
+      progress: { current: -3, total: 10 },
+    });
+    expect(store.get("under")?.progress).toEqual({ current: 0, total: 10 });
+  });
+
+  it("collapses whitespace in summaries", () => {
+    const store = new StatusStore();
+    store.apply({
+      plugin: "nl",
+      state: "error",
+      summary: "  line one\n  line two\t",
+    });
+
+    expect(store.get("nl")?.summary).toBe("line one line two");
+  });
+
   it("replaces an existing plugin status", () => {
     const store = new StatusStore();
     store.apply({ plugin: "a", state: "warn", summary: "first", ts: 1 });

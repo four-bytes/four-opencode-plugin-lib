@@ -27,9 +27,20 @@ class MemoryBus {
       ts: Date.now(),
     };
     this.latest.set(channel, envelope);
-    for (const [pattern, callbacks] of this.listeners) {
+    // Snapshot the live maps so subscribers added during this publish do not
+    // receive the envelope twice (once here, once from their own replay).
+    for (const [pattern, callbacks] of [...this.listeners]) {
       if (!matchPattern(pattern, channel)) continue;
-      for (const callback of callbacks) callback(envelope);
+      for (const callback of [...callbacks]) {
+        // Skip subscribers removed during this publish.
+        if (!callbacks.has(callback)) continue;
+        // Isolate subscriber failures so one throw cannot block the rest.
+        try {
+          callback(envelope);
+        } catch {
+          // Ignore subscriber errors.
+        }
+      }
     }
   }
 
@@ -39,17 +50,28 @@ class MemoryBus {
       callbacks = new Set();
       this.listeners.set(pattern, callbacks);
     }
-    callbacks.add(callback);
+    // One wrapper per subscription so registering the same callback twice
+    // keeps two independent registrations (the first unsubscribe removes one).
+    const listener: BusCallback = (envelope) => callback(envelope);
 
     // Retained replay: deliver the latest envelope for every matching channel.
-    for (const [channel, envelope] of this.latest) {
-      if (matchPattern(pattern, channel)) callback(envelope);
+    for (const [channel, envelope] of [...this.latest]) {
+      if (!matchPattern(pattern, channel)) continue;
+      try {
+        listener(envelope);
+      } catch {
+        // Isolate replay failures.
+      }
     }
+
+    // Register only after replay so a throwing callback cannot leave a
+    // registered subscription behind without an unsubscribe handle.
+    callbacks.add(listener);
 
     return () => {
       const current = this.listeners.get(pattern);
       if (!current) return;
-      current.delete(callback);
+      current.delete(listener);
       if (current.size === 0) this.listeners.delete(pattern);
     };
   }

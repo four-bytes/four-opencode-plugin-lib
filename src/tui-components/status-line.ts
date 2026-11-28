@@ -5,8 +5,9 @@ import {
   createSignal,
   onMount,
   onCleanup,
-} from "opentui:runtime-module:solid-js";
-import { jsx, jsxs } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
+  jsx,
+  jsxs,
+} from "../opentui-runtime.js";
 import { statusLineGuard } from "../status-guard.js";
 import {
   buildStatusRows,
@@ -29,11 +30,18 @@ export function StatusLine(props: StatusLineProps) {
     .toString(36)
     .slice(2)}`;
   const [active, setActive] = createSignal(false);
+  let stopGuard: (() => void) | undefined;
 
   onMount(() => {
-    if (statusLineGuard.claim(instanceId)) setActive(true);
+    const sync = () => setActive(statusLineGuard.claim(instanceId));
+    sync();
+    // A denied instance re-claims when the owning instance unmounts.
+    stopGuard = statusLineGuard.onChange(sync);
   });
-  onCleanup(() => statusLineGuard.release(instanceId));
+  onCleanup(() => {
+    stopGuard?.();
+    statusLineGuard.release(instanceId);
+  });
 
   const rows = createMemo(() =>
     buildStatusRows(props.statuses, { lineOnly: true }),
@@ -70,7 +78,9 @@ export function StatusLine(props: StatusLineProps) {
                       }),
                       jsx("text", {
                         get children() {
-                          return ` ${row.plugin}: ${row.summary}`;
+                          return ` ${row.plugin}: ${row.summary}${
+                            row.progress ? ` ${row.progress.label}` : ""
+                          }`;
                         },
                       }),
                     ];

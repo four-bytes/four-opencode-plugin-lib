@@ -13,19 +13,24 @@ import {
 } from "./status-toast.js";
 import type { PluginStatus } from "./status.js";
 
+export interface StatusController {
+  /** Retained, severity-sorted status list. */
+  statuses: () => PluginStatus[];
+  /** Apply one bus payload (status or cleared). */
+  apply: (payload: unknown) => void;
+  /** Drop all retained state (used when the transport is replaced). */
+  reset: () => void;
+}
+
 /**
- * Subscribe to all plugin statuses. Returns a reactive accessor yielding the
- * retained, severity-sorted list. Warn/error transitions fire a toast once
- * (when a toast is provided); clearing a plugin forgets its toast keys.
+ * Core of `usePluginStatuses`, split out so the toast wiring and store→signal
+ * updates are testable without a Solid root or a live bus.
  */
-export function usePluginStatuses(
-  opts?: { toast?: StatusToast },
-): () => PluginStatus[] {
+export function createStatusController(toast?: StatusToast): StatusController {
   const store = new StatusStore();
   const [statuses, setStatuses] = createSignal<PluginStatus[]>([]);
-  const toast = opts?.toast;
 
-  useServiceBus("status", () => "plugin", "+", (payload) => {
+  function apply(payload: unknown): void {
     const update = store.apply(payload);
     if (!update) return;
 
@@ -36,7 +41,30 @@ export function usePluginStatuses(
     }
 
     setStatuses(sortStatuses(store.list()));
+  }
+
+  function reset(): void {
+    store.clear();
+    setStatuses([]);
+  }
+
+  return { statuses, apply, reset };
+}
+
+/**
+ * Subscribe to all plugin statuses. Returns a reactive accessor yielding the
+ * retained, severity-sorted list. Warn/error transitions fire a toast once
+ * (when a toast is provided); clearing a plugin forgets its toast keys. When
+ * the bus transport is replaced, retained state from the old one is dropped.
+ */
+export function usePluginStatuses(
+  opts?: { toast?: StatusToast },
+): () => PluginStatus[] {
+  const controller = createStatusController(opts?.toast);
+
+  useServiceBus("status", () => "plugin", "+", controller.apply, {
+    onResubscribe: controller.reset,
   });
 
-  return statuses;
+  return controller.statuses;
 }

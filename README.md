@@ -26,9 +26,20 @@ const _serverPlugin = async (input: PluginInput) => {
 
 ## API
 
-### `createToast(client, defaultTitle)`
+### `createToast(clientOrApi, defaultTitle)`
 
-Creates a toast function bound to a plugin client. Silently swallows all errors — never breaks plugin operation on UI failure.
+Creates a toast function bound to a plugin. Accepts either a server plugin client
+(`client.tui.showToast`) or a TUI plugin api (`api.ui.toast`). Silently swallows all
+errors — never breaks plugin operation on UI failure. An empty title falls back to
+`defaultTitle`.
+
+```ts
+// server plugin
+const toast = createToast(input.client, "My Plugin 🚀");
+
+// TUI plugin
+const toast = createToast(api, "My Plugin 🚀");
+```
 
 Returns: `(message: string, variant?: "info" | "success" | "warning" | "error", title?: string) => void`
 
@@ -70,8 +81,9 @@ window as the governing `allow` rule (or a larger one).
 
 Publishes a **retained** plugin status over the plugin bus (`status/plugin/<plugin>`),
 so a TUI that attaches later still sees the current state. Falls back to the in-memory
-bus when the Go bus is unavailable. `detail` is written to the JSONL logger only — the
-API never writes to stdout/stderr. Publishing never throws.
+bus when the Go bus is unavailable — that fallback is **process-local**, so a TUI in a
+different process only sees statuses once the real bus is reachable. `detail` is written
+to the JSONL logger only — the API never writes to stdout/stderr. Publishing never throws.
 
 ```ts
 import {
@@ -124,10 +136,14 @@ const tui = (api) => {
 ```
 
 - `StatusPanel`: one line per plugin — `<symbol> <plugin>: <summary>` with `✓` ok,
-  `⚠` warn, `✗` error, `⟳` busy, plus an optional progress bar.
-- `StatusLine`: sidebar variant, same format but only `warn` / `error` / `busy`.
-- Only one mounted `StatusPanel` / `StatusLine` instance renders (global render guard).
-- `warn` / `error` statuses toast once after a TUI attaches; `ok` / `busy` never toast.
+  `⚠` warn, `✗` error, `⟳` busy, plus an optional progress label and bar.
+- `StatusLine`: sidebar variant, same format (including the progress label) but only
+  `warn` / `error` / `busy`.
+- Only one mounted `StatusPanel` and one mounted `StatusLine` render — each has its own
+  global render guard (a denied instance re-claims when the owner unmounts).
+- `warn` / `error` statuses toast once per distinct `plugin + state + summary`. An `ok`
+  status (or `clearStatus`) forgets them, so a later failure with the same summary
+  toasts again; `ok` / `busy` never toast.
 
 ## License
 
