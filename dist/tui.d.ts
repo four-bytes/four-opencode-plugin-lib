@@ -3,6 +3,9 @@ export { MemoryBusTui } from "./bus-tui.js";
 export { useServiceBus } from "./tui-hooks.js";
 export type { BusEnvelope, BusHealth, PortInfo, BusCallback, Unsubscribe, } from "./types.js";
 export { deriveProjectId } from "./derive-project-id.js";
+export { usePluginStatuses } from "./status-hook.js";
+export type { PluginStatus, PluginStatusState, StatusProgress, ReportStatusInput, StatusCleared, StatusPayload, } from "./status.js";
+export type { StatusToast } from "./status-toast.js";
 /**
  * Project-scoped reactive bus subscription.
  * Derives a stable project ID from the directory path and delegates to useServiceBus.

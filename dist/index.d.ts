@@ -1,5 +1,5 @@
 export { createToast } from "./toast";
-export type { ToastVariant } from "./toast";
+export type { ToastVariant, ToastTarget } from "./toast";
 export { createJsonlLogger } from "./logger";
 export type { DebugEvent, JsonlLogger } from "./logger";
 export { createThrottle } from "./throttle";
@@ -10,3 +10,7 @@ export type { BusEnvelope, BusHealth, PortInfo, BusCallback, Unsubscribe } from 
 export { BusClient } from "./bus-client.js";
 export { memoryBus } from "./memory-bus.js";
 export { deriveProjectId } from "./derive-project-id.js";
+export { createStatusReporter, reportStatus, clearStatus, statusChannel, STATUS_CHANNEL_PREFIX, } from "./status.js";
+export type { PluginStatus, PluginStatusState, StatusProgress, ReportStatusInput, StatusCleared, StatusPayload, StatusPublisher, StatusReporter, StatusReporterOptions, } from "./status.js";
+export { StatusStore } from "./status-store.js";
+export type { StatusUpdate } from "./status-store.js";
