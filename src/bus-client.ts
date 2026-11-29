@@ -33,13 +33,26 @@ export class BusClient {
    * Connect to the plugin bus. Auto-starts the bus binary if not running.
    * Falls back to in-memory EventBus if no binary is available.
    * @param opts.timeoutMs — Max time to wait for bus to start (default 5000ms)
+   * @param opts.port — Use this port directly (skips discovery/auto-start); for tests
    * @param opts.onWarn — Optional callback for warning messages (default console.warn)
    */
   static async connect(
-    opts?: { timeoutMs?: number; onWarn?: (message: string, ...args: unknown[]) => void },
+    opts?: {
+      timeoutMs?: number;
+      port?: number;
+      onWarn?: (message: string, ...args: unknown[]) => void;
+    },
   ): Promise<BusClient> {
     const timeoutMs = opts?.timeoutMs ?? 5000;
     const warn = opts?.onWarn ?? console.warn;
+
+    // 0. Explicit port (tests target the bus they spawned, not the host bus)
+    if (opts?.port !== undefined) {
+      if (!Number.isInteger(opts.port) || opts.port <= 0 || opts.port > 65535) {
+        throw new Error(`[BusClient] invalid port: ${opts.port}`);
+      }
+      return new BusClient(opts.port);
+    }
 
     // 1. Check if bus is already running on fixed port
     try {

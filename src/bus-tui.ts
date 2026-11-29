@@ -35,9 +35,13 @@ export class BusTui {
 
   /**
    * Connect to the plugin bus via WebSocket. Throws if the Go bus is not available.
+   *
+   * `opts.port` is injectable so callers (tests) can target a known endpoint —
+   * e.g. a closed port that refuses connections — without touching the host's
+   * real bus. Defaults to `BUS_PORT`.
    */
-  static async connect(_timeoutMs?: number): Promise<BusTui> {
-    const port = BUS_PORT;
+  static async connect(_timeoutMs?: number, opts?: { port?: number }): Promise<BusTui> {
+    const port = opts?.port ?? BUS_PORT;
     const bus = new BusTui(port);
     try {
       await bus.open();

@@ -22,8 +22,14 @@ export declare class BusTui {
     protected constructor(port: number);
     /**
      * Connect to the plugin bus via WebSocket. Throws if the Go bus is not available.
+     *
+     * `opts.port` is injectable so callers (tests) can target a known endpoint —
+     * e.g. a closed port that refuses connections — without touching the host's
+     * real bus. Defaults to `BUS_PORT`.
      */
-    static connect(_timeoutMs?: number): Promise<BusTui>;
+    static connect(_timeoutMs?: number, opts?: {
+        port?: number;
+    }): Promise<BusTui>;
     /**
      * Subscribe to a channel pattern. Callback fires on each matching message.
      * Returns an unsubscribe function.
