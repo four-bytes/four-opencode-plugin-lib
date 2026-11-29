@@ -255,8 +255,22 @@ function matchPattern2(pattern, channel) {
   }
   return true;
 }
+// src/opentui-runtime.ts
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onMount,
+  onCleanup
+} from "opentui:runtime-module:solid-js";
+import {
+  jsx,
+  jsxs
+} from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
+
 // src/tui-hooks.ts
-import { createSignal, createEffect, onMount, onCleanup } from "solid-js";
 function useServiceBus(service, sessionId, channel, onMessage, opts) {
   const [busTui, setBusTui] = createSignal(null);
   let pingTimer = null;
@@ -384,9 +398,6 @@ function deriveProjectId(directory) {
   }
   return h.toString(16).padStart(8, "0");
 }
-// src/status-hook.ts
-import { createSignal as createSignal2 } from "solid-js";
-
 // src/status-store.ts
 var STATES = new Set([
   "ok",
@@ -546,7 +557,7 @@ function forgetStatusToasts(plugin) {
 // src/status-hook.ts
 function createStatusController(toast) {
   const store = new StatusStore;
-  const [statuses, setStatuses] = createSignal2([]);
+  const [statuses, setStatuses] = createSignal([]);
   function apply(payload) {
     const update = store.apply(payload);
     if (!update)

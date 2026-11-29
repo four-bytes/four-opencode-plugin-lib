@@ -2,6 +2,22 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.12.3] - 2026-11-29
+
+### Fixed
+- One Solid runtime in the TUI entry: `useServiceBus`, `usePluginStatuses` and
+  the slot status bridge now import their primitives through
+  `opentui:runtime-module:solid-js`, the same module `tui-components` uses.
+  Previously `dist/tui.js` imported plain `solid-js`, so a bridge status update
+  never notified a `StatusPanel` / `StatusLine` effect and the panel stayed on
+  `No plugin status` (brain #261).
+- Build guard: `bun run build` fails when any shipped TUI bundle imports plain
+  `solid-js`, or when `dist/tui.js` no longer references the host runtime module.
+
+### Added
+- Regression test: a `createSlotStatusBridge` update repaints a mounted
+  `StatusPanel` in place when both resolve Solid from the host runtime.
+
 ## [0.12.2] - 2026-11-29
 
 ### Fixed

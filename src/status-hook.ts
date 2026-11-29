@@ -2,7 +2,7 @@
 // Solid hook: retained plugin statuses from the `status/plugin/+` channel.
 // ---------------------------------------------------------------------------
 
-import { createSignal } from "solid-js";
+import { createSignal } from "./opentui-runtime.js";
 import { useServiceBus } from "./tui-hooks.js";
 import { StatusStore } from "./status-store.js";
 import { sortStatuses } from "./status-view.js";

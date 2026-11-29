@@ -5,6 +5,7 @@
 export {
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
   onMount,
