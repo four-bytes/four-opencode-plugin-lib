@@ -2,6 +2,27 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.12.2] - 2026-11-29
+
+### Fixed
+- `StatusPanel` / `StatusLine` are slot-safe for the opencode 1.19.6+ TUI slot
+  renderer: the `onMount` render-guard claim (which invalidated the slot and
+  caused a mount loop — 10,850 mounts in 713 ms in brain) is gone. The
+  components have no mount side effects and accept a status accessor, so a
+  status change reconciles the rows in place instead of remounting.
+- Slot repaint path: `useSlotStatusBridge(api.renderer)` keeps the status signal
+  in a renderer-owned component, applies retained bus payloads and calls
+  `api.renderer.requestRender()` after each update. `createSlotStatusBridge()`
+  is the bus-free core. Hooks in a detached `createRoot` never subscribe, so the
+  README now documents mounting via a component and gives a slot example.
+
+### Added
+- `reportStatus({ ..., version })`: the plugin version is set once per plugin,
+  retained with every later status, and shown by `StatusPanel`
+  (`<symbol> <plugin> <version>: <summary>`). `StatusLine` omits it.
+- Tests: slot-hosted panel mounts exactly once and repaints on status change,
+  several mounting plugins cause no loop, and the version is shown.
+
 ## [0.12.1] - 2026-11-28
 
 ### Fixed

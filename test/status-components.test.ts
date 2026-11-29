@@ -1,42 +1,40 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
+import type * as Solid from "solid-js";
 import type { PluginStatus } from "../src/status";
+
+// Bun resolves the bare `solid-js` specifier to the SSR build, which has no
+// reactive graph (setters notify nobody). Load the real client build directly
+// so the slot-host harness can observe in-place repaints.
+const solid = (await import(
+  new URL("../node_modules/solid-js/dist/solid.js", import.meta.url).href
+)) as typeof Solid;
+const {
+  createMemo,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  onCleanup,
+  onMount,
+} = solid;
 
 // Mock the single indirection module the components import, so the tests do
 // not need the OpenCode TUI runtime (the `opentui:runtime-module:*` ids only
-// exist inside the TUI process). The mock renders the component tree as plain
-// `{ type, props }` objects that the helpers below can inspect.
-const cleanups: Array<() => void> = [];
-
+// exist inside the TUI process). The reactive primitives are the real Solid
+// ones so the tests can reproduce a slot host: mount once, then update a
+// signal and observe in-place repaints. The JSX helpers render the tree as
+// plain `{ type, props }` objects that the helpers below can inspect.
 mock.module("../src/opentui-runtime.js", () => {
-  function createSignal<T>(
-    initial: T,
-  ): [() => T, (next: T | ((prev: T) => T)) => void] {
-    let value = initial;
-    return [
-      () => value,
-      (next) => {
-        value =
-          typeof next === "function"
-            ? (next as (prev: T) => T)(value)
-            : (next as T);
-      },
-    ];
-  }
-
   return {
     For: (props: {
-      each: unknown[];
+      each: readonly unknown[];
       children: (item: unknown, index: () => number) => unknown;
-    }) =>
-      props.each.map((item, index) => props.children(item, () => index)),
+    }) => props.each.map((item, index) => props.children(item, () => index)),
     Show: (props: { when: unknown; children: unknown }) =>
       props.when ? props.children : null,
-    createMemo: <T>(fn: () => T) => fn,
+    createMemo,
     createSignal,
-    onMount: (fn: () => void) => fn(),
-    onCleanup: (fn: () => void) => {
-      cleanups.push(fn);
-    },
+    onMount,
+    onCleanup,
     jsx: (type: unknown, props: unknown) => ({ type, props }),
     jsxs: (type: unknown, props: unknown) => ({ type, props }),
   };
@@ -45,25 +43,22 @@ mock.module("../src/opentui-runtime.js", () => {
 const { StatusPanel } = await import("../src/tui-components/status-panel");
 const { StatusLine } = await import("../src/tui-components/status-line");
 const { ProgressBar } = await import("../src/tui-components/progress-bar");
-const { statusPanelGuard, statusLineGuard } = await import(
-  "../src/status-guard"
-);
 
 function status(
   plugin: string,
   state: PluginStatus["state"],
   summary = "s",
   progress?: PluginStatus["progress"],
+  version?: string,
 ): PluginStatus {
-  return { plugin, state, summary, ts: 1, ...(progress ? { progress } : {}) };
-}
-
-function attach(panel: unknown) {
-  const panelOwner = statusPanelGuard.owner();
-  if (panelOwner) statusPanelGuard.release(panelOwner);
-  const lineOwner = statusLineGuard.owner();
-  if (lineOwner) statusLineGuard.release(lineOwner);
-  return panel;
+  return {
+    plugin,
+    state,
+    summary,
+    ts: 1,
+    ...(progress ? { progress } : {}),
+    ...(version ? { version } : {}),
+  };
 }
 
 function resolve(node: unknown): unknown {
@@ -131,16 +126,39 @@ function findBar(node: unknown): any | undefined {
   return found;
 }
 
-afterEach(() => {
-  while (cleanups.length > 0) {
-    try {
-      cleanups.pop()!();
-    } catch {
-      // ignore cleanup errors
-    }
-  }
-  attach(null);
-});
+type SlotComponent = (props: {
+  statuses: () => readonly PluginStatus[];
+}) => unknown;
+
+/**
+ * Reproduce a slot host: mount the component exactly once, then track every
+ * repaint in a render effect. A status signal write must repaint in place
+ * (one component mount) instead of remounting the component.
+ */
+function mountSlot(
+  component: SlotComponent,
+  getStatuses: () => readonly PluginStatus[],
+) {
+  let tree: unknown;
+  let mounts = 0;
+  let paints = 0;
+  let output = "";
+  const dispose = createRoot((disposeRoot) => {
+    mounts += 1;
+    tree = component({ statuses: getStatuses });
+    createRenderEffect(() => {
+      paints += 1;
+      output = text(resolve(tree));
+    });
+    return disposeRoot;
+  });
+  return {
+    dispose,
+    mounts: () => mounts,
+    paints: () => paints,
+    output: () => output,
+  };
+}
 
 describe("StatusPanel", () => {
   it("renders one line per plugin with a symbol per state", () => {
@@ -197,16 +215,66 @@ describe("StatusPanel", () => {
     expect(out).toContain("nothing");
   });
 
-  it("only lets one panel render at a time", () => {
-    const first = resolve(
-      StatusPanel({ statuses: [status("a", "ok", "one")] }),
-    );
-    const second = resolve(
-      StatusPanel({ statuses: [status("b", "ok", "two")] }),
+  it("mounts once in a slot and repaints in place when statuses change", () => {
+    const [statuses, setStatuses] = createSignal<PluginStatus[]>([
+      status("brain", "busy", "Indexing"),
+    ]);
+    const host = mountSlot(StatusPanel, statuses);
+
+    expect(host.mounts()).toBe(1);
+    expect(host.output()).toContain("Indexing");
+
+    const paintsBefore = host.paints();
+    setStatuses([status("brain", "ok", "Indexed 1500 files")]);
+
+    expect(host.mounts()).toBe(1);
+    expect(host.paints()).toBeGreaterThan(paintsBefore);
+    expect(host.output()).toContain("Indexed 1500 files");
+    host.dispose();
+  });
+
+  it("does not loop when several plugins mount the panel", () => {
+    const [statuses, setStatuses] = createSignal<PluginStatus[]>([
+      status("a", "ok", "one"),
+    ]);
+    let mounts = 0;
+    let paints = 0;
+
+    const dispose = createRoot((disposeRoot) => {
+      for (let i = 0; i < 3; i += 1) {
+        mounts += 1;
+        const tree = StatusPanel({ statuses });
+        createRenderEffect(() => {
+          paints += 1;
+          text(resolve(tree));
+        });
+      }
+      return disposeRoot;
+    });
+
+    const paintsAfterMount = paints;
+    setStatuses([status("a", "warn", "two")]);
+    setStatuses([status("a", "error", "three")]);
+
+    // Three mounts, one repaint per mount and update — never a mount loop.
+    expect(mounts).toBe(3);
+    expect(paints).toBeLessThanOrEqual(paintsAfterMount + 6);
+    dispose();
+  });
+
+  it("shows the plugin version in the row", () => {
+    const out = text(
+      resolve(
+        StatusPanel({
+          statuses: [
+            status("brain", "ok", "Indexed 1500 files", undefined, "1.8.23"),
+          ],
+        }),
+      ),
     );
 
-    expect(text(first)).toContain("one");
-    expect(text(second)).toBe("");
+    expect(out).toContain("brain 1.8.23");
+    expect(out).toContain("Indexed 1500 files");
   });
 });
 
@@ -248,15 +316,17 @@ describe("StatusLine", () => {
     ).toBe("");
   });
 
-  it("only lets one status line render at a time", () => {
-    const first = resolve(
-      StatusLine({ statuses: [status("a", "warn", "one")] }),
-    );
-    const second = resolve(
-      StatusLine({ statuses: [status("b", "warn", "two")] }),
-    );
+  it("repaints in place in a slot when statuses change", () => {
+    const [statuses, setStatuses] = createSignal<PluginStatus[]>([
+      status("mail", "busy", "Syncing"),
+    ]);
+    const host = mountSlot(StatusLine, statuses);
 
-    expect(text(first)).toContain("one");
-    expect(text(second)).toBe("");
+    expect(host.output()).toContain("Syncing");
+    setStatuses([status("mail", "warn", "Slow", { current: 3, total: 10 })]);
+
+    expect(host.mounts()).toBe(1);
+    expect(host.output()).toContain("Slow 3/10");
+    host.dispose();
   });
 });

@@ -365,4 +365,32 @@ describe("module-level reportStatus", () => {
     expect(lines).toContain('"type":"status"');
     expect(lines).toContain('"plugin":"module-level"');
   });
+
+  it("retains a version set once and attaches it to later statuses", async () => {
+    const published: Array<Record<string, unknown>> = [];
+    const reporter = createStatusReporter({
+      publisher: {
+        publish(_channel, payload) {
+          published.push(payload as Record<string, unknown>);
+        },
+      },
+      logger: silentLogger,
+      now: () => 1,
+    });
+
+    await reporter.reportStatus({
+      plugin: "mail",
+      state: "busy",
+      summary: "Syncing",
+      version: "1.2.3",
+    });
+    await reporter.reportStatus({
+      plugin: "mail",
+      state: "ok",
+      summary: "Synced",
+    });
+
+    expect(published[0]?.version).toBe("1.2.3");
+    expect(published[1]?.version).toBe("1.2.3");
+  });
 });

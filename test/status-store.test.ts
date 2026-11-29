@@ -228,6 +228,19 @@ describe("status view model", () => {
     expect(renderStatusRowText(row)).toBe("⚠ mail: sync failed 3/10");
   });
 
+  it("retains the plugin version from the payload", () => {
+    const store = new StatusStore();
+    store.apply({
+      plugin: "brain",
+      state: "ok",
+      summary: "ready",
+      version: " 1.8.23 ",
+      ts: 1,
+    });
+
+    expect(store.get("brain")?.version).toBe("1.8.23");
+  });
+
   it("renders a row without progress", () => {
     const row = buildStatusRow(status("mail", "error", "down"));
     expect(row.progress).toBeUndefined();

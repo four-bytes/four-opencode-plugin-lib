@@ -99,6 +99,7 @@ await status.reportStatus({
   plugin: "mail",
   state: "busy", // "ok" | "warn" | "error" | "busy"
   summary: "Syncing inbox",
+  version: "1.8.23", // shown by StatusPanel, retained on later statuses
   detail: "UIDVALIDITY changed", // JSONL log only
   progress: { current: 3, total: 10 },
 });
@@ -116,31 +117,66 @@ await status.clearStatus("mail");
 `publish(channel, payload)`) and `logger`; the module-level `reportStatus` /
 `clearStatus` exports use a lazily created default reporter.
 
-### TUI: `usePluginStatuses` + `StatusPanel` / `StatusLine`
+`version` is set once per plugin (pass your package version, a build-time
+constant). The reporter remembers it and attaches it to every later status, so
+`StatusPanel` can always show `plugin version` information. It is optional and
+`StatusLine` omits it.
+
+### TUI: `StatusPanel` / `StatusLine` in slots
+
+`StatusPanel` and `StatusLine` are slot-safe for the opencode 1.19.6+ TUI slot
+renderer: they have no `onMount` side effects and never write a signal during
+mount, so mounting them cannot re-trigger the slot. Pass a **status accessor**
+(not a snapshot array) and they repaint in place when it changes.
+
+Reactive state must live in a component mounted by the slot renderer. Hooks
+called in the slot renderer function itself or in a detached `createRoot` never
+subscribe in opencode 1.19.6, and a plugin-owned signal there behaves like a
+snapshot.
 
 ```tsx
-import { usePluginStatuses } from "@four-bytes/opencode-plugin-lib/tui";
-import { StatusPanel, StatusLine } from "@four-bytes/opencode-plugin-lib/tui-components";
+import { useSlotStatusBridge } from "@four-bytes/opencode-plugin-lib/tui";
+import {
+  StatusPanel,
+  StatusLine,
+} from "@four-bytes/opencode-plugin-lib/tui-components";
 import { createToast } from "@four-bytes/opencode-plugin-lib";
 
+// A component, not the slot renderer, owns the status signal and the bus
+// subscription. `api.renderer` is the host re-render handle.
+const HomeStatus = (props: { api: any }) => {
+  const bridge = useSlotStatusBridge(props.api.renderer);
+  return <StatusPanel statuses={bridge.statuses} title="Plugins" />;
+};
+
+const SidebarStatus = (props: { api: any }) => {
+  const bridge = useSlotStatusBridge(props.api.renderer);
+  return <StatusLine statuses={bridge.statuses} />;
+};
+
 const tui = (api) => {
+  // warn/error toasts are separate from the panel components.
   const toast = createToast(api, "Status");
-  const statuses = usePluginStatuses({ toast }); // warn/error toast once
   api.slots.register({
     slots: {
-      home_bottom: () => <StatusPanel statuses={statuses()} />,
-      sidebar_content: () => <StatusLine statuses={statuses()} />,
+      home_bottom: () => <HomeStatus api={api} />,
+      sidebar_content: () => <SidebarStatus api={api} />,
     },
   });
 };
 ```
 
-- `StatusPanel`: one line per plugin — `<symbol> <plugin>: <summary>` with `✓` ok,
-  `⚠` warn, `✗` error, `⟳` busy, plus an optional progress label and bar.
-- `StatusLine`: sidebar variant, same format (including the progress label) but only
-  `warn` / `error` / `busy`.
-- Only one mounted `StatusPanel` and one mounted `StatusLine` render — each has its own
-  global render guard (a denied instance re-claims when the owner unmounts).
+- `useSlotStatusBridge(api.renderer)` returns a renderer-owned status signal
+  (`bridge.statuses`), applies retained status payloads and calls
+  `api.renderer.requestRender()` after every update. `createSlotStatusBridge()`
+  is the bus-free core for custom wiring and tests.
+- `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
+  with `✓` ok, `⚠` warn, `✗` error, `⟳` busy, plus an optional progress label
+  and bar.
+- `StatusLine`: sidebar variant, same format (including the progress label) but
+  only `warn` / `error` / `busy`; it omits the version.
+- A plain array still works for static/test rendering, but it is a one-shot
+  snapshot — it will not repaint.
 - `warn` / `error` statuses toast once per distinct `plugin + state + summary`. An `ok`
   status (or `clearStatus`) forgets them, so a later failure with the same summary
   toasts again; `ok` / `busy` never toast.

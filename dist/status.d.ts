@@ -8,6 +8,11 @@ export interface ReportStatusInput {
     plugin: string;
     state: PluginStatusState;
     summary: string;
+    /**
+     * Plugin package version (build-time constant, e.g. "1.8.23"). Set once per
+     * plugin: the reporter remembers it and attaches it to every later status.
+     */
+    version?: string;
     detail?: string;
     progress?: StatusProgress;
 }
@@ -16,6 +21,7 @@ export interface PluginStatus {
     plugin: string;
     state: PluginStatusState;
     summary: string;
+    version?: string;
     progress?: StatusProgress;
     ts: number;
 }
