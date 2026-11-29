@@ -2,6 +2,21 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.12.4] - 2026-11-29
+
+### Changed
+- `StatusPanel` and `StatusLine` now render one shared progress element
+  (`StatusProgressView`: `current/total` label + bar) instead of two
+  implementations; both use the `StatusPanel` tone colours (state
+  `statusColor`, theme override) for the row indicator and the progress fill.
+
+### Unchanged
+- Slot safety, the single host Solid runtime and the `StatusPanel` version
+  display (the sidebar still omits the version).
+
+### Tests
+- Both components render identical progress output and tone colours.
+
 ## [0.12.3] - 2026-11-29
 
 ### Fixed

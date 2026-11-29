@@ -171,10 +171,11 @@ const tui = (api) => {
   `api.renderer.requestRender()` after every update. `createSlotStatusBridge()`
   is the bus-free core for custom wiring and tests.
 - `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
-  with `✓` ok, `⚠` warn, `✗` error, `⟳` busy, plus an optional progress label
-  and bar.
-- `StatusLine`: sidebar variant, same format (including the progress label) but
-  only `warn` / `error` / `busy`; it omits the version.
+  with `✓` ok, `⚠` warn, `✗` error, `⟳` busy. It shows the version and renders
+  the shared progress element (label + bar) when a status has progress.
+- `StatusLine`: sidebar variant, same format and the same shared progress
+  element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
+  it omits the version.
 - A plain array still works for static/test rendering, but it is a one-shot
   snapshot — it will not repaint.
 - `warn` / `error` statuses toast once per distinct `plugin + state + summary`. An `ok`

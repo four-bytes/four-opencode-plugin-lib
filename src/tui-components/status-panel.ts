@@ -5,7 +5,7 @@ import {
   jsx,
   jsxs,
 } from "../opentui-runtime.js";
-import { ProgressBar } from "./progress-bar.js";
+import { StatusProgressView } from "./status-progress.js";
 import {
   buildStatusRows,
   readStatuses,
@@ -103,30 +103,18 @@ export function StatusPanel(props: StatusPanelProps) {
                   if (row.progress) {
                     const progress = row.progress;
                     items.push(
-                      jsx("text", {
-                        get children() {
-                          return ` ${progress.label}`;
+                      jsx(StatusProgressView, {
+                        get state() {
+                          return row.state;
                         },
-                      }),
-                      jsx(ProgressBar, {
-                        get current() {
-                          return progress.current;
+                        get progress() {
+                          return progress;
                         },
-                        get total() {
-                          return progress.total;
-                        },
-                        get width() {
-                          return "auto";
+                        get theme() {
+                          return props.theme;
                         },
                         get barWidth() {
                           return props.barWidth ?? 10;
-                        },
-                        get showLabel() {
-                          return false;
-                        },
-                        // Match the row symbol colour instead of the default green.
-                        get fillBg() {
-                          return statusColor(row.state, props.theme);
                         },
                       }),
                     );

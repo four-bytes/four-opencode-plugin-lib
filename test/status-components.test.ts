@@ -43,7 +43,11 @@ mock.module("../src/opentui-runtime.js", () => {
 
 const { StatusPanel } = await import("../src/tui-components/status-panel");
 const { StatusLine } = await import("../src/tui-components/status-line");
+const { StatusProgressView } = await import(
+  "../src/tui-components/status-progress"
+);
 const { ProgressBar } = await import("../src/tui-components/progress-bar");
+const { statusColor } = await import("../src/status-view");
 const { createSlotStatusBridge } = await import("../src/status-hook");
 
 function status(
@@ -99,6 +103,61 @@ function text(node: unknown): string {
   };
   visit(node);
   return out.join("");
+}
+
+function findComponent(node: unknown, type: unknown): any | undefined {
+  let found: any;
+  const visit = (current: unknown): void => {
+    if (found !== undefined) return;
+    if (current === null || current === undefined || typeof current !== "object") {
+      return;
+    }
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    const { type: nodeType, props } = current as { type: unknown; props: any };
+    if (nodeType === type) {
+      found = current;
+      return;
+    }
+    if (typeof nodeType === "function") {
+      visit(nodeType(props));
+      return;
+    }
+    const children = props?.children;
+    visit(typeof children === "function" ? children() : children);
+  };
+  visit(node);
+  return found;
+}
+
+/** First `text` node carrying a `fg` colour — the row symbol indicator. */
+function findTextFg(node: unknown): string | undefined {
+  let fg: string | undefined;
+  const visit = (current: unknown): void => {
+    if (fg !== undefined) return;
+    if (current === null || current === undefined || typeof current !== "object") {
+      return;
+    }
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    const { type: nodeType, props } = current as { type: unknown; props: any };
+    if (nodeType === "text" && typeof props?.fg === "string") {
+      fg = props.fg;
+      return;
+    }
+    if (typeof nodeType === "function") {
+      visit(nodeType(props));
+      return;
+    }
+    const children = props?.children;
+    visit(typeof children === "function" ? children() : children);
+  };
+  visit(node);
+  return fg;
 }
 
 function findBar(node: unknown): any | undefined {
@@ -277,6 +336,79 @@ describe("StatusPanel", () => {
 
     expect(out).toContain("brain 1.8.23");
     expect(out).toContain("Indexed 1500 files");
+  });
+});
+
+describe("shared status progress", () => {
+  it("home and sidebar use the same shared progress element", () => {
+    const progress = { current: 3, total: 10 };
+    const theme = { busy: "#123456" };
+
+    const home = resolve(
+      StatusPanel({
+        statuses: [status("mail", "busy", "sync", progress)],
+        theme,
+      }),
+    );
+    const sidebar = resolve(
+      StatusLine({
+        statuses: [status("mail", "busy", "sync", progress)],
+        theme,
+      }),
+    );
+
+    const homeProgress = findComponent(home, StatusProgressView);
+    const sideProgress = findComponent(sidebar, StatusProgressView);
+    expect(homeProgress).toBeDefined();
+    expect(sideProgress).toBeDefined();
+
+    expect(text(homeProgress)).toBe(" 3/10");
+    expect(text(sideProgress)).toBe(" 3/10");
+    expect(text(sideProgress)).toBe(text(homeProgress));
+
+    const homeBar = findBar(home);
+    const sideBar = findBar(sidebar);
+    for (const bar of [homeBar, sideBar]) {
+      expect(bar.props.barWidth).toBe(10);
+      expect(bar.props.showLabel).toBe(false);
+      expect(bar.props.fillBg).toBe("#123456");
+      expect(bar.props.current).toBe(3);
+      expect(bar.props.total).toBe(10);
+    }
+  });
+
+  it("uses the home tone colours for the sidebar progress and indicator", () => {
+    const cases: Array<{
+      state: PluginStatus["state"];
+      theme: Record<string, string>;
+    }> = [
+      { state: "busy", theme: { busy: "#111111" } },
+      { state: "warn", theme: { warn: "#222222" } },
+      { state: "error", theme: { error: "#333333" } },
+    ];
+
+    for (const { state, theme } of cases) {
+      const progress = { current: 4, total: 8 };
+      const home = resolve(
+        StatusPanel({
+          statuses: [status("p", state, "s", progress)],
+          theme,
+        }),
+      );
+      const sidebar = resolve(
+        StatusLine({
+          statuses: [status("p", state, "s", progress)],
+          theme,
+        }),
+      );
+
+      const expected = statusColor(state, theme);
+
+      expect(findBar(home).props.fillBg).toBe(expected);
+      expect(findTextFg(home)).toBe(expected);
+      expect(findBar(sidebar).props.fillBg).toBe(expected);
+      expect(findTextFg(sidebar)).toBe(expected);
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   jsx,
   jsxs,
 } from "../opentui-runtime.js";
+import { StatusProgressView } from "./status-progress.js";
 import {
   buildStatusRows,
   readStatuses,
@@ -17,6 +18,7 @@ import {
 export interface StatusLineProps {
   statuses: StatusSource;
   theme?: StatusTheme;
+  barWidth?: number;
   width?: number | "auto" | `${number}%`;
 }
 
@@ -47,7 +49,7 @@ export function StatusLine(props: StatusLineProps) {
                 jsxs("box", {
                   flexDirection: "row",
                   get children() {
-                    return [
+                    const items: any[] = [
                       jsx("text", {
                         get fg() {
                           return statusColor(row.state, props.theme);
@@ -58,12 +60,32 @@ export function StatusLine(props: StatusLineProps) {
                       }),
                       jsx("text", {
                         get children() {
-                          return ` ${row.plugin}: ${row.summary}${
-                            row.progress ? ` ${row.progress.label}` : ""
-                          }`;
+                          return ` ${row.plugin}: ${row.summary}`;
                         },
                       }),
                     ];
+
+                    if (row.progress) {
+                      const progress = row.progress;
+                      items.push(
+                        jsx(StatusProgressView, {
+                          get state() {
+                            return row.state;
+                          },
+                          get progress() {
+                            return progress;
+                          },
+                          get theme() {
+                            return props.theme;
+                          },
+                          get barWidth() {
+                            return props.barWidth ?? 10;
+                          },
+                        }),
+                      );
+                    }
+
+                    return items;
                   },
                 });
             },
