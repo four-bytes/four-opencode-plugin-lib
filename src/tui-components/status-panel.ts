@@ -100,25 +100,31 @@ export function StatusPanel(props: StatusPanelProps) {
                     }),
                   ];
 
-                  if (row.progress) {
-                    const progress = row.progress;
-                    items.push(
-                      jsx(StatusProgressView, {
-                        get state() {
-                          return row.state;
-                        },
-                        get progress() {
-                          return progress;
-                        },
-                        get theme() {
-                          return props.theme;
-                        },
-                        get barWidth() {
-                          return props.barWidth ?? 10;
-                        },
-                      }),
-                    );
-                  }
+                  // Reactive `Show` + getter props: the progress view mounts
+                  // once and updates in place on every throttled tick.
+                  items.push(
+                    jsx(Show, {
+                      get when() {
+                        return row.progress;
+                      },
+                      get children() {
+                        return jsx(StatusProgressView, {
+                          get state() {
+                            return row.state;
+                          },
+                          get progress() {
+                            return row.progress!;
+                          },
+                          get theme() {
+                            return props.theme;
+                          },
+                          get barWidth() {
+                            return props.barWidth ?? 10;
+                          },
+                        });
+                      },
+                    }),
+                  );
 
                   return items;
                 },

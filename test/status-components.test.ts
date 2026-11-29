@@ -518,13 +518,16 @@ describe("shared status progress", () => {
 });
 
 describe("slot bridge under the host runtime", () => {
-  it("repaints a mounted StatusPanel when a bridge update arrives", () => {
+  it("repaints a mounted StatusPanel when a bridge update arrives", async () => {
     let repaints = 0;
-    const bridge = createSlotStatusBridge({
-      requestRender: () => {
-        repaints += 1;
+    const bridge = createSlotStatusBridge(
+      {
+        requestRender: () => {
+          repaints += 1;
+        },
       },
-    });
+      { frameMs: 1 },
+    );
     const host = mountSlot(StatusPanel, bridge.statuses);
 
     expect(host.output()).toContain("No plugin status");
@@ -544,6 +547,8 @@ describe("slot bridge under the host runtime", () => {
     expect(host.mounts()).toBe(1);
     expect(host.paints()).toBeGreaterThan(paintsBefore);
     expect(host.output()).toContain("brain 1.8.23: Indexed 1500 files");
+    // Repaints are coalesced to one per frame.
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(repaints).toBe(1);
     host.dispose();
   });

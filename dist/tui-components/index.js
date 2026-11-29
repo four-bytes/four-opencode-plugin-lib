@@ -212,21 +212,39 @@ function compareStatuses(a, b) {
 function sortStatuses(statuses) {
   return [...statuses].sort(compareStatuses);
 }
+var ROW_CACHE = new WeakMap;
 function buildStatusRow(status) {
+  const cached = ROW_CACHE.get(status);
+  if (cached)
+    return cached;
   const row = {
-    plugin: status.plugin,
-    state: status.state,
-    symbol: statusSymbol(status.state),
-    summary: status.summary,
-    ...status.version ? { version: status.version } : {}
+    get plugin() {
+      return status.plugin;
+    },
+    get state() {
+      return status.state;
+    },
+    get symbol() {
+      return statusSymbol(status.state);
+    },
+    get summary() {
+      return status.summary;
+    },
+    get version() {
+      return status.version;
+    },
+    get progress() {
+      const progress = status.progress;
+      if (!hasProgress(progress))
+        return;
+      return {
+        current: progress.current,
+        total: progress.total,
+        label: formatProgress(progress)
+      };
+    }
   };
-  if (hasProgress(status.progress)) {
-    row.progress = {
-      current: status.progress.current,
-      total: status.progress.total,
-      label: formatProgress(status.progress)
-    };
-  }
+  ROW_CACHE.set(status, row);
   return row;
 }
 function buildStatusRows(statuses, opts) {
@@ -333,23 +351,27 @@ function StatusPanel(props) {
                   }
                 })
               ];
-              if (row.progress) {
-                const progress = row.progress;
-                items.push(jsx(StatusProgressView, {
-                  get state() {
-                    return row.state;
-                  },
-                  get progress() {
-                    return progress;
-                  },
-                  get theme() {
-                    return props.theme;
-                  },
-                  get barWidth() {
-                    return props.barWidth ?? 10;
-                  }
-                }));
-              }
+              items.push(jsx(Show, {
+                get when() {
+                  return row.progress;
+                },
+                get children() {
+                  return jsx(StatusProgressView, {
+                    get state() {
+                      return row.state;
+                    },
+                    get progress() {
+                      return row.progress;
+                    },
+                    get theme() {
+                      return props.theme;
+                    },
+                    get barWidth() {
+                      return props.barWidth ?? 10;
+                    }
+                  });
+                }
+              }));
               return items;
             }
           });
@@ -396,23 +418,27 @@ function StatusLine(props) {
                       }
                     })
                   ];
-                  if (row.progress) {
-                    const progress = row.progress;
-                    items.push(jsx(StatusProgressView, {
-                      get state() {
-                        return row.state;
-                      },
-                      get progress() {
-                        return progress;
-                      },
-                      get theme() {
-                        return props.theme;
-                      },
-                      get barWidth() {
-                        return props.barWidth ?? 10;
-                      }
-                    }));
-                  }
+                  items.push(jsx(Show, {
+                    get when() {
+                      return row.progress;
+                    },
+                    get children() {
+                      return jsx(StatusProgressView, {
+                        get state() {
+                          return row.state;
+                        },
+                        get progress() {
+                          return row.progress;
+                        },
+                        get theme() {
+                          return props.theme;
+                        },
+                        get barWidth() {
+                          return props.barWidth ?? 10;
+                        }
+                      });
+                    }
+                  }));
                   return items;
                 }
               });

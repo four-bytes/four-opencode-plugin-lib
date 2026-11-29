@@ -2,6 +2,40 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.12.6] - 2026-11-29
+
+### Fixed
+- The slot status bridge no longer saturates the TUI during a long progress
+  stream (brain #262, all TUIs froze with 20–45 % CPU after #261):
+  - **Own plugin only:** `useSlotStatusBridge(renderer, { plugin: "brain" })`
+    subscribes to `status/plugin/brain`. The all-plugins wildcard is an explicit
+    `{ allPlugins: true }` opt-in; a foreign plugin payload is ignored even on a
+    shared transport. Plugins stay independent of each other.
+  - **One shared store + subscription:** repeated `useSlotStatusBridge` calls
+    with the same filter (home + sidebar) return the same bridge. There is no
+    second `BusTui` and no second signal.
+  - **Stable rows:** status and row objects keep their identity per plugin;
+    fields are getters into per-field signals. `For` sees the same row reference,
+    so a progress tick updates the mounted row in place instead of remounting
+    the row, its `Spinner` and its `ProgressBar`.
+  - **Throttled progress:** progress updates are coalesced to at most one per
+    100 ms per plugin (trailing edge keeps the final value).
+  - **Coalesced repaint:** `renderer.requestRender()` is scheduled at most once
+    per frame (16 ms) instead of twice per bus message.
+  - **Single fallback:** when the Go bus is unreachable, one `MemoryBusTui` is
+    created and reused; reconnect attempts use capped exponential backoff
+    (5 s → 60 s). `useServiceBus` no longer creates a new fallback every 5 s.
+
+### Tests
+- Load test: 1000 progress ticks keep status/row identity stable and bound the
+  repaints (`<= 12`).
+- Filter test: a foreign plugin's status/clear is ignored; the subscription
+  channel is the own plugin id, `+` only with `allPlugins: true`.
+- Shared-subscription test: home + sidebar get the same bridge and exactly one
+  bus connect.
+- Fallback test: repeated connect failures create exactly one `MemoryBusTui`
+  and retry with bounded backoff.
+
 ## [0.12.5] - 2026-11-29
 
 ### Changed

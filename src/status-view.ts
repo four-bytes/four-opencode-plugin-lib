@@ -115,21 +115,44 @@ export interface StatusRow {
   progress?: StatusRowProgress;
 }
 
+// One stable row per status object. The fields are getters into the status
+// (which in the TUI is itself signal-backed), so a progress tick updates the
+// mounted row in place. `For` sees the same row reference and never remounts
+// the row, its Spinner or its ProgressBar.
+const ROW_CACHE = new WeakMap<PluginStatus, StatusRow>();
+
 export function buildStatusRow(status: PluginStatus): StatusRow {
+  const cached = ROW_CACHE.get(status);
+  if (cached) return cached;
+
   const row: StatusRow = {
-    plugin: status.plugin,
-    state: status.state,
-    symbol: statusSymbol(status.state),
-    summary: status.summary,
-    ...(status.version ? { version: status.version } : {}),
+    get plugin() {
+      return status.plugin;
+    },
+    get state() {
+      return status.state;
+    },
+    get symbol() {
+      return statusSymbol(status.state);
+    },
+    get summary() {
+      return status.summary;
+    },
+    get version() {
+      return status.version;
+    },
+    get progress() {
+      const progress = status.progress;
+      if (!hasProgress(progress)) return undefined;
+      return {
+        current: progress.current,
+        total: progress.total,
+        label: formatProgress(progress),
+      };
+    },
   };
-  if (hasProgress(status.progress)) {
-    row.progress = {
-      current: status.progress.current,
-      total: status.progress.total,
-      label: formatProgress(status.progress),
-    };
-  }
+
+  ROW_CACHE.set(status, row);
   return row;
 }
 

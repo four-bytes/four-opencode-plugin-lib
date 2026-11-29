@@ -284,6 +284,9 @@ function useServiceBus(service, sessionId, channel, onMessage, opts) {
   onMount(() => {
     let retryTimeout = null;
     let disposed = false;
+    let fallbackBus = null;
+    let retryDelay = 5000;
+    const MAX_RETRY_DELAY_MS = 60000;
     const tryConnect = () => {
       BusTui.connect().then((b) => {
         if (disposed) {
@@ -291,20 +294,30 @@ function useServiceBus(service, sessionId, channel, onMessage, opts) {
           return;
         }
         const old = busTui();
-        if (old)
+        if (old && old !== b)
           old.close();
+        if (fallbackBus) {
+          fallbackBus.close();
+          fallbackBus = null;
+        }
+        retryDelay = 5000;
         setBusTui(b);
       }).catch(() => {
         if (disposed)
           return;
         if (!opts?.pollEndpoint) {
-          setBusTui(new MemoryBusTui);
+          if (!fallbackBus)
+            fallbackBus = new MemoryBusTui;
+          if (busTui() !== fallbackBus)
+            setBusTui(fallbackBus);
         }
         if (retryTimeout === null) {
           retryTimeout = setTimeout(() => {
             retryTimeout = null;
             tryConnect();
-          }, 5000);
+          }, retryDelay);
+          retryTimeout?.unref?.();
+          retryDelay = Math.min(retryDelay * 2, MAX_RETRY_DELAY_MS);
         }
       });
     };
@@ -313,6 +326,8 @@ function useServiceBus(service, sessionId, channel, onMessage, opts) {
       disposed = true;
       if (retryTimeout !== null)
         clearTimeout(retryTimeout);
+      fallbackBus?.close();
+      fallbackBus = null;
     });
   });
   createEffect(() => {
@@ -429,6 +444,20 @@ function normalizeProgress(raw) {
 function validPlugin(value) {
   return typeof value === "string" && value.length > 0;
 }
+function statusPluginOf(raw) {
+  const payload = unwrap(raw);
+  if (!payload || typeof payload !== "object")
+    return;
+  const plugin = payload.plugin;
+  return validPlugin(plugin) ? plugin : undefined;
+}
+function statusPayloadHasProgress(raw) {
+  const payload = unwrap(raw);
+  if (!payload || typeof payload !== "object")
+    return false;
+  const progress = payload.progress;
+  return !!progress && typeof progress === "object";
+}
 
 class StatusStore {
   byPlugin = new Map;
@@ -491,9 +520,7 @@ function compareStatuses(a, b) {
     return 1;
   return 0;
 }
-function sortStatuses(statuses) {
-  return [...statuses].sort(compareStatuses);
-}
+var ROW_CACHE = new WeakMap;
 
 // src/status-toast.ts
 var REGISTRY_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/status-toast");
@@ -555,58 +582,432 @@ function forgetStatusToasts(plugin) {
 }
 
 // src/status-hook.ts
-function createStatusController(toast) {
+function createEntry(base) {
+  const [state, setState] = createSignal(base.state);
+  const [summary, setSummary] = createSignal(base.summary);
+  const [version, setVersion] = createSignal(base.version);
+  const [progress, setProgress] = createSignal(base.progress);
+  const [ts, setTs] = createSignal(base.ts);
+  const status = {
+    get plugin() {
+      return base.plugin;
+    },
+    get state() {
+      return state();
+    },
+    get summary() {
+      return summary();
+    },
+    get version() {
+      return version();
+    },
+    get progress() {
+      return progress();
+    },
+    get ts() {
+      return ts();
+    }
+  };
+  return {
+    plugin: base.plugin,
+    state,
+    setState,
+    summary,
+    setSummary,
+    version,
+    setVersion,
+    progress,
+    setProgress,
+    ts,
+    setTs,
+    status
+  };
+}
+function sameProgress(a, b) {
+  return a?.current === b?.current && a?.total === b?.total;
+}
+function createStatusController(toast, options = {}) {
   const store = new StatusStore;
+  const entries = new Map;
   const [statuses, setStatuses] = createSignal([]);
-  function apply(payload) {
+  const acceptAll = options.allPlugins === true;
+  const only = options.plugin;
+  const throttleMs = options.throttleMs ?? 0;
+  const now = options.now ?? Date.now;
+  let orderSignature = "";
+  const lastAt = new Map;
+  const pending = new Map;
+  const timers = new Map;
+  function acceptable(plugin) {
+    if (acceptAll || !only)
+      return true;
+    return plugin === only;
+  }
+  function publishOrder() {
+    const ordered = [...entries.values()].sort((a, b) => compareStatuses(a.status, b.status));
+    const signature = ordered.map((entry) => `${entry.plugin}\x00${entry.state()}`).join("\x01");
+    if (signature === orderSignature)
+      return;
+    orderSignature = signature;
+    setStatuses(ordered.map((entry) => entry.status));
+  }
+  function applyNow(payload) {
     const update = store.apply(payload);
     if (!update)
       return;
-    if (update.kind === "status") {
-      notifyStatus(toast, update.status);
-    } else {
+    if (update.kind === "cleared") {
+      entries.delete(update.plugin);
       forgetStatusToasts(update.plugin);
+      publishOrder();
+      return;
     }
-    setStatuses(sortStatuses(store.list()));
+    const status = update.status;
+    let entry = entries.get(status.plugin);
+    if (!entry) {
+      entry = createEntry(status);
+      entries.set(status.plugin, entry);
+    } else {
+      if (entry.state() !== status.state)
+        entry.setState(status.state);
+      if (entry.summary() !== status.summary)
+        entry.setSummary(status.summary);
+      if (entry.version() !== status.version)
+        entry.setVersion(status.version);
+      if (!sameProgress(entry.progress(), status.progress)) {
+        entry.setProgress(status.progress);
+      }
+      if (entry.ts() !== status.ts)
+        entry.setTs(status.ts);
+    }
+    notifyStatus(toast, status);
+    publishOrder();
+  }
+  function clearTimer(plugin) {
+    const timer = timers.get(plugin);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timers.delete(plugin);
+    }
+    pending.delete(plugin);
+  }
+  function flush(plugin) {
+    const timer = timers.get(plugin);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timers.delete(plugin);
+    }
+    const payload = pending.get(plugin);
+    pending.delete(plugin);
+    if (payload === undefined)
+      return;
+    lastAt.set(plugin, now());
+    applyNow(payload);
+    options.onChange?.();
+  }
+  function schedule(payload, plugin) {
+    if (throttleMs <= 0 || !statusPayloadHasProgress(payload)) {
+      clearTimer(plugin);
+      lastAt.set(plugin, now());
+      applyNow(payload);
+      options.onChange?.();
+      return;
+    }
+    const at = now();
+    const previous = lastAt.get(plugin);
+    if (previous === undefined || at - previous >= throttleMs) {
+      lastAt.set(plugin, at);
+      applyNow(payload);
+      options.onChange?.();
+      return;
+    }
+    pending.set(plugin, payload);
+    if (!timers.has(plugin)) {
+      const timer = setTimeout(() => flush(plugin), throttleMs - (at - previous));
+      timer?.unref?.();
+      timers.set(plugin, timer);
+    }
+  }
+  function apply(payload) {
+    const plugin = statusPluginOf(payload);
+    if (!acceptable(plugin))
+      return;
+    schedule(payload, plugin ?? "");
   }
   function reset() {
+    for (const timer of timers.values())
+      clearTimeout(timer);
+    timers.clear();
+    pending.clear();
+    lastAt.clear();
+    entries.clear();
     store.clear();
+    orderSignature = "";
     setStatuses([]);
+    options.onChange?.();
   }
   return { statuses, apply, reset };
 }
 function usePluginStatuses(opts) {
-  const controller = createStatusController(opts?.toast);
-  useServiceBus("status", () => "plugin", "+", controller.apply, {
+  const controller = createStatusController(opts?.toast, {
+    plugin: opts?.plugin,
+    allPlugins: opts?.allPlugins
+  });
+  const channel = opts?.plugin && opts.allPlugins !== true ? encodeURIComponent(opts.plugin) : "+";
+  useServiceBus("status", () => "plugin", channel, controller.apply, {
     onResubscribe: controller.reset
   });
   return controller.statuses;
 }
+var DEFAULT_THROTTLE_MS = 100;
+var DEFAULT_FRAME_MS = 16;
 function requestRepaint(renderer) {
   try {
     renderer?.requestRender?.();
   } catch {}
 }
-function createSlotStatusBridge(renderer) {
-  const controller = createStatusController();
+function unrefTimer(timer) {
+  timer?.unref?.();
+}
+function createBridgeCore(config, onChange) {
+  return createStatusController(undefined, {
+    plugin: config?.plugin,
+    allPlugins: config?.allPlugins,
+    throttleMs: config?.throttleMs ?? DEFAULT_THROTTLE_MS,
+    now: config?.now,
+    onChange
+  });
+}
+function coalesceRepaint(renderers, frameMs) {
+  let timer = null;
   return {
-    statuses: controller.statuses,
-    apply(payload) {
-      controller.apply(payload);
-      requestRepaint(renderer);
+    schedule() {
+      if (timer !== null)
+        return;
+      timer = setTimeout(() => {
+        timer = null;
+        for (const renderer of renderers())
+          requestRepaint(renderer);
+      }, frameMs);
+      unrefTimer(timer);
     },
-    reset() {
-      controller.reset();
-      requestRepaint(renderer);
+    stop() {
+      if (timer !== null)
+        clearTimeout(timer);
+      timer = null;
     }
   };
 }
-function useSlotStatusBridge(renderer) {
-  const bridge = createSlotStatusBridge(renderer);
-  useServiceBus("status", () => "plugin", "+", bridge.apply, {
-    onResubscribe: bridge.reset
+function createSlotStatusBridge(renderer, options) {
+  const frameMs = options?.frameMs ?? DEFAULT_FRAME_MS;
+  const repaint = coalesceRepaint(() => renderer ? [renderer] : [], frameMs);
+  const controller = createBridgeCore(options, repaint.schedule);
+  return {
+    statuses: controller.statuses,
+    apply: controller.apply,
+    reset() {
+      controller.reset();
+      repaint.schedule();
+    }
+  };
+}
+var RETRY_BASE_MS = 5000;
+var RETRY_MAX_MS = 60000;
+var POLL_INTERVAL_MS = 2000;
+var PING_INTERVAL_MS = 2000;
+function startStatusSubscription(onPayload, options) {
+  if (options.channel === null)
+    return () => {};
+  const channel = options.channel;
+  const connect = options.connect ?? (() => BusTui.connect());
+  const retryBaseMs = options.retryBaseMs ?? RETRY_BASE_MS;
+  const maxRetryMs = options.maxRetryMs ?? RETRY_MAX_MS;
+  const fallbackFactory = options.fallbackFactory ?? (() => new MemoryBusTui);
+  let disposed = false;
+  let connecting = false;
+  let fallback = null;
+  let active = null;
+  let unsubscribe = null;
+  let retryTimer = null;
+  let pingTimer = null;
+  let pollTimer = null;
+  let retryDelay = retryBaseMs;
+  const stopPing = () => {
+    if (pingTimer !== null) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+  };
+  const detach = () => {
+    stopPing();
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
+  };
+  const startPolling = () => {
+    if (disposed || !options.pollEndpoint || pollTimer !== null)
+      return;
+    const poll = async () => {
+      try {
+        const res = await fetch(`${options.pollEndpoint}/status`);
+        if (res.ok)
+          onPayload(await res.json());
+      } catch {}
+    };
+    pollTimer = setInterval(poll, POLL_INTERVAL_MS);
+    unrefTimer(pollTimer);
+  };
+  const attach = (bus, isFallback) => {
+    detach();
+    active = bus;
+    options.onResubscribe?.();
+    const view = bus.forService("status").forSession("plugin");
+    unsubscribe = view.subscribe(channel, (envelope) => {
+      stopPing();
+      onPayload(envelope.payload);
+    });
+    if (!isFallback) {
+      const ping = () => view.publish("ping", { ts: Date.now() });
+      ping();
+      pingTimer = setInterval(ping, PING_INTERVAL_MS);
+      unrefTimer(pingTimer);
+    }
+  };
+  const scheduleRetry = () => {
+    if (disposed || retryTimer !== null)
+      return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      attempt();
+    }, retryDelay);
+    unrefTimer(retryTimer);
+    retryDelay = Math.min(retryDelay * 2, maxRetryMs);
+  };
+  const attempt = async () => {
+    if (disposed || connecting)
+      return;
+    connecting = true;
+    try {
+      const bus = await connect();
+      if (disposed) {
+        bus.close();
+        return;
+      }
+      if (fallback) {
+        const old = fallback;
+        fallback = null;
+        if (active === old)
+          detach();
+        old.close();
+      }
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      retryDelay = retryBaseMs;
+      attach(bus, false);
+    } catch {
+      if (disposed)
+        return;
+      if (!options.pollEndpoint) {
+        if (!fallback)
+          fallback = fallbackFactory();
+        if (active !== fallback)
+          attach(fallback, true);
+      } else {
+        startPolling();
+      }
+      scheduleRetry();
+    } finally {
+      connecting = false;
+    }
+  };
+  attempt();
+  return () => {
+    if (disposed)
+      return;
+    disposed = true;
+    if (retryTimer !== null)
+      clearTimeout(retryTimer);
+    retryTimer = null;
+    if (pollTimer !== null)
+      clearInterval(pollTimer);
+    pollTimer = null;
+    detach();
+    const bus = active;
+    const wasFallback = bus === fallback;
+    active = null;
+    if (fallback) {
+      fallback.close();
+      fallback = null;
+    }
+    if (bus && !wasFallback)
+      bus.close();
+  };
+}
+var SHARED_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/shared-slot-status-bridges");
+function sharedRegistry() {
+  const globalStore = globalThis;
+  let registry2 = globalStore[SHARED_KEY];
+  if (!registry2) {
+    registry2 = new Map;
+    globalStore[SHARED_KEY] = registry2;
+  }
+  return registry2;
+}
+function sharedKey(options) {
+  if (options?.allPlugins)
+    return "all";
+  if (options?.plugin)
+    return `plugin:${options.plugin}`;
+  return "none";
+}
+function createSharedSlotStatusBridge(renderer, options) {
+  const registry2 = sharedRegistry();
+  const key = sharedKey(options);
+  const existing = registry2.get(key);
+  if (existing) {
+    existing.addRenderer(renderer);
+    return existing;
+  }
+  const renderers = new Set;
+  if (renderer)
+    renderers.add(renderer);
+  const frameMs = options?.frameMs ?? DEFAULT_FRAME_MS;
+  const repaint = coalesceRepaint(() => [...renderers], frameMs);
+  const controller = createBridgeCore(options, repaint.schedule);
+  const channel = options?.allPlugins ? "+" : options?.plugin ? encodeURIComponent(options.plugin) : null;
+  const stopSubscription = startStatusSubscription((payload) => controller.apply(payload), {
+    channel,
+    connect: options?.connect,
+    pollEndpoint: options?.pollEndpoint,
+    onResubscribe: controller.reset,
+    retryBaseMs: options?.retryBaseMs,
+    maxRetryMs: options?.maxRetryMs,
+    fallbackFactory: options?.fallbackFactory
   });
-  return bridge;
+  const shared = {
+    statuses: controller.statuses,
+    apply: controller.apply,
+    reset() {
+      controller.reset();
+      repaint.schedule();
+    },
+    addRenderer(next) {
+      if (next)
+        renderers.add(next);
+    },
+    dispose() {
+      stopSubscription();
+      repaint.stop();
+      registry2.delete(key);
+    }
+  };
+  registry2.set(key, shared);
+  return shared;
+}
+function useSlotStatusBridge(renderer, options) {
+  return createSharedSlotStatusBridge(renderer, options);
 }
 // src/tui.ts
 function useProjectBus(service, directory, channel, onMessage) {
@@ -618,9 +1019,11 @@ export {
   useServiceBus,
   useProjectBus,
   usePluginStatuses,
+  startStatusSubscription,
   deriveProjectId,
   createStatusController,
   createSlotStatusBridge,
+  createSharedSlotStatusBridge,
   MemoryBusTui,
   BusTui
 };

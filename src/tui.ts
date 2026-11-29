@@ -16,13 +16,20 @@ export { deriveProjectId } from "./derive-project-id.js";
 export {
   createStatusController,
   createSlotStatusBridge,
+  createSharedSlotStatusBridge,
+  startStatusSubscription,
   usePluginStatuses,
   useSlotStatusBridge,
 } from "./status-hook.js";
 export type {
   SlotRendererLike,
   SlotStatusBridge,
+  SlotStatusBridgeConfig,
+  SlotStatusBridgeOptions,
+  StatusConnect,
   StatusController,
+  StatusControllerOptions,
+  StatusSubscriptionOptions,
 } from "./status-hook.js";
 export type {
   PluginStatus,

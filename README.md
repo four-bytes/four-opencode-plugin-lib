@@ -143,14 +143,16 @@ import {
 import { createToast } from "@four-bytes/opencode-plugin-lib";
 
 // A component, not the slot renderer, owns the status signal and the bus
-// subscription. `api.renderer` is the host re-render handle.
+// subscription. `api.renderer` is the host re-render handle. Pass YOUR plugin
+// id: the bridge subscribes to `status/plugin/<plugin>` only.
 const HomeStatus = (props: { api: any }) => {
-  const bridge = useSlotStatusBridge(props.api.renderer);
+  const bridge = useSlotStatusBridge(props.api.renderer, { plugin: "brain" });
   return <StatusPanel statuses={bridge.statuses} title="Plugins" />;
 };
 
 const SidebarStatus = (props: { api: any }) => {
-  const bridge = useSlotStatusBridge(props.api.renderer);
+  // Same filter → the SAME shared bridge, store and subscription as above.
+  const bridge = useSlotStatusBridge(props.api.renderer, { plugin: "brain" });
   return <StatusLine statuses={bridge.statuses} />;
 };
 
@@ -166,10 +168,19 @@ const tui = (api) => {
 };
 ```
 
-- `useSlotStatusBridge(api.renderer)` returns a renderer-owned status signal
-  (`bridge.statuses`), applies retained status payloads and calls
-  `api.renderer.requestRender()` after every update. `createSlotStatusBridge()`
-  is the bus-free core for custom wiring and tests.
+- `useSlotStatusBridge(api.renderer, { plugin })` returns a status bridge.
+  The filter is mandatory: the bridge subscribes to `status/plugin/<plugin>`
+  only, ignores foreign payloads, and all `useSlotStatusBridge` calls with the
+  same plugin share ONE store and ONE bus subscription (home + sidebar). The
+  all-plugins wildcard is an explicit `{ allPlugins: true }` opt-in for a
+  dedicated central panel — plugins never show each other's status by default.
+- Updates coalesce: progress is throttled to at most one per 100 ms per plugin
+  (trailing edge keeps the final value) and `requestRender()` is scheduled at
+  most once per frame. Status and row objects keep their identity, so rows,
+  `Spinner` and `ProgressBar` update in place instead of remounting.
+  `createSlotStatusBridge()` is the bus-free core for custom wiring and tests.
+  When the Go bus is unreachable, one `MemoryBusTui` fallback is reused and
+  reconnect attempts back off to 60 s (no new fallback per retry).
 - `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
   with `✓` ok, `⚠` warn, `✗` error, `⟳` busy. It shows the version and renders
   the shared progress element when a status has progress: the `ProgressBar`
