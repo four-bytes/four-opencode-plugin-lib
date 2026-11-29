@@ -172,7 +172,9 @@ const tui = (api) => {
   is the bus-free core for custom wiring and tests.
 - `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
   with `✓` ok, `⚠` warn, `✗` error, `⟳` busy. It shows the version and renders
-  the shared progress element (label + bar) when a status has progress.
+  the shared progress element when a status has progress: the `ProgressBar`
+  with its centred `xx.x%` label inside the bar, filled with the state tone
+  colour and a black/white label picked for contrast.
 - `StatusLine`: sidebar variant, same format and the same shared progress
   element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
   it omits the version.

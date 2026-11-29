@@ -187,6 +187,55 @@ function findBar(node: unknown): any | undefined {
   return found;
 }
 
+interface BarCell {
+  char: string;
+  fg: string;
+  bg: string;
+}
+
+/** Resolve a `ProgressBar` node into its per-character label cells. */
+function barCells(node: unknown): BarCell[] {
+  const cells: BarCell[] = [];
+  const visit = (current: unknown): void => {
+    if (current === null || current === undefined || typeof current !== "object") {
+      return;
+    }
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    const { type, props } = current as { type: unknown; props: any };
+    if (typeof type === "function") {
+      visit(type(props));
+      return;
+    }
+    if (type === "box" && typeof props?.backgroundColor === "string") {
+      const raw =
+        typeof props.children === "function" ? props.children() : props.children;
+      const child = Array.isArray(raw) ? raw[0] : raw;
+      const childProps = (child as any)?.props;
+      const char =
+        typeof childProps?.children === "function"
+          ? childProps.children()
+          : childProps?.children;
+      cells.push({
+        char: String(char ?? ""),
+        fg: String(childProps?.fg ?? ""),
+        bg: props.backgroundColor,
+      });
+      return;
+    }
+    const children = props?.children;
+    visit(typeof children === "function" ? children() : children);
+  };
+  visit(node);
+  return cells;
+}
+
+function barLabel(node: unknown): string {
+  return barCells(node).map((cell) => cell.char).join("");
+}
+
 type SlotComponent = (props: {
   statuses: () => readonly PluginStatus[];
 }) => unknown;
@@ -258,6 +307,9 @@ describe("StatusPanel", () => {
     expect(bar.props.fillBg).toBe("#123456");
     expect(bar.props.current).toBe(3);
     expect(bar.props.total).toBe(10);
+    // The percentage label lives inside the bar, one cell per character.
+    expect(barLabel(bar)).toBe("  30.0%   ");
+    expect(barCells(bar)).toHaveLength(10);
   });
 
   it("renders the empty state", () => {
@@ -370,11 +422,64 @@ describe("shared status progress", () => {
     const sideBar = findBar(sidebar);
     for (const bar of [homeBar, sideBar]) {
       expect(bar.props.barWidth).toBe(10);
+      // `showLabel` only suppresses the bar's own current/total prefix; the
+      // centred percent label inside the bar is always rendered.
       expect(bar.props.showLabel).toBe(false);
       expect(bar.props.fillBg).toBe("#123456");
       expect(bar.props.current).toBe(3);
       expect(bar.props.total).toBe(10);
     }
+
+    // Same centred percent label inside the bar on both surfaces.
+    expect(barLabel(homeBar)).toBe("  30.0%   ");
+    expect(barLabel(sideBar)).toBe(barLabel(homeBar));
+
+    // Tone fill on the first three cells, default track on the rest; the label
+    // is picked for contrast (white on #123456) — never the old fixed grey.
+    const homeCells = barCells(homeBar);
+    expect(homeCells.slice(0, 3).every((cell) => cell.bg === "#123456")).toBe(
+      true,
+    );
+    expect(homeCells.slice(3).some((cell) => cell.bg === "#123456")).toBe(false);
+    expect(homeCells.every((cell) => cell.fg === "#ffffff")).toBe(true);
+    expect(homeCells.map((cell) => cell.fg)).not.toContain("#888");
+    expect(homeCells.map((cell) => cell.fg)).not.toContain("#aaa");
+    expect(homeBar.props.fillBg).not.toBe("#4caf50");
+    expect(barCells(sideBar)).toEqual(homeCells);
+  });
+
+  it("keeps the percent label readable on the filled and unfilled part", () => {
+    const progress = { current: 3, total: 10 };
+    const theme = { warn: "#ffb300" };
+
+    const homeBar = findBar(
+      resolve(
+        StatusPanel({
+          statuses: [status("p", "warn", "s", progress)],
+          theme,
+        }),
+      ),
+    );
+    const sideBar = findBar(
+      resolve(
+        StatusLine({
+          statuses: [status("p", "warn", "s", progress)],
+          theme,
+        }),
+      ),
+    );
+
+    for (const bar of [homeBar, sideBar]) {
+      expect(barLabel(bar)).toContain("30.0%");
+    }
+
+    const homeCells = barCells(homeBar);
+    // Bright tone fill → dark label; dark track → light label.
+    expect(homeCells.slice(0, 3).every((cell) => cell.fg === "#000000")).toBe(
+      true,
+    );
+    expect(homeCells.slice(3).every((cell) => cell.fg === "#ffffff")).toBe(true);
+    expect(barCells(sideBar)).toEqual(homeCells);
   });
 
   it("uses the home tone colours for the sidebar progress and indicator", () => {

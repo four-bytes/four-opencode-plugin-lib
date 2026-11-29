@@ -2,6 +2,22 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.12.5] - 2026-11-29
+
+### Changed
+- The shared progress element is the `ProgressBar` itself with its centred
+  `xx.x%` label inside the bar (the previous brain sidebar look), used by both
+  `StatusPanel` and `StatusLine`. The bar is filled with the `StatusPanel` tone
+  colour of the row state; the label text is black or white, whichever has the
+  higher WCAG contrast on the filled and on the unfilled part — no fixed grey
+  label and no green fill.
+- `ProgressBar` derives its label colour from the effective fill / track colour
+  when `fillFg` / `unfillFg` are omitted.
+
+### Tests
+- Both components assert the centred percent label, the tone fill and a
+  readable label colour on both bar parts.
+
 ## [0.12.4] - 2026-11-29
 
 ### Changed

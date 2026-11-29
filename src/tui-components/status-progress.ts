@@ -10,7 +10,11 @@ export interface StatusProgressViewProps {
   barWidth?: number;
 }
 
-/** Shared progress element: `current/total` label + bar, tinted with the row's state colour. */
+/**
+ * The one shared progress element: the `ProgressBar` with its centred
+ * `xx.x%` label inside the bar, filled with the row's state tone colour.
+ * The count label stays in front of it where it fits.
+ */
 export function StatusProgressView(props: StatusProgressViewProps) {
   const label = createMemo(() => ` ${props.progress.label}`);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
@@ -37,6 +41,8 @@ export function StatusProgressView(props: StatusProgressViewProps) {
           get barWidth() {
             return props.barWidth ?? 10;
           },
+          // Suppress only the bar's own `current/total` prefix: the count
+          // already sits in front of the bar, the centred percentage stays.
           get showLabel() {
             return false;
           },

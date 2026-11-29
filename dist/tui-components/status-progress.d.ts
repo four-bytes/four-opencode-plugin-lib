@@ -6,5 +6,9 @@ export interface StatusProgressViewProps {
     theme?: StatusTheme;
     barWidth?: number;
 }
-/** Shared progress element: `current/total` label + bar, tinted with the row's state colour. */
+/**
+ * The one shared progress element: the `ProgressBar` with its centred
+ * `xx.x%` label inside the bar, filled with the row's state tone colour.
+ * The count label stays in front of it where it fits.
+ */
 export declare function StatusProgressView(props: StatusProgressViewProps): any;
