@@ -8,3 +8,4 @@ export { StatusPanel } from "./status-panel.js";
 export type { StatusPanelProps } from "./status-panel.js";
 export { StatusLine } from "./status-line.js";
 export type { StatusLineProps } from "./status-line.js";
+export type { StatusSource } from "../status-view.js";

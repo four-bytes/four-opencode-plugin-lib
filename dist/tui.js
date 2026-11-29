@@ -438,10 +438,12 @@ class StatusStore {
       return null;
     if (typeof data.summary !== "string")
       return null;
+    const version = typeof data.version === "string" && data.version.trim().length > 0 ? data.version.trim() : undefined;
     const status = {
       plugin: data.plugin,
       state: data.state,
       summary: data.summary.replace(/\s+/g, " ").trim(),
+      ...version ? { version } : {},
       ts: typeof data.ts === "number" && Number.isFinite(data.ts) ? data.ts : Date.now()
     };
     const progress = normalizeProgress(data.progress);
@@ -569,16 +571,45 @@ function usePluginStatuses(opts) {
   });
   return controller.statuses;
 }
+function requestRepaint(renderer) {
+  try {
+    renderer?.requestRender?.();
+  } catch {}
+}
+function createSlotStatusBridge(renderer) {
+  const controller = createStatusController();
+  return {
+    statuses: controller.statuses,
+    apply(payload) {
+      controller.apply(payload);
+      requestRepaint(renderer);
+    },
+    reset() {
+      controller.reset();
+      requestRepaint(renderer);
+    }
+  };
+}
+function useSlotStatusBridge(renderer) {
+  const bridge = createSlotStatusBridge(renderer);
+  useServiceBus("status", () => "plugin", "+", bridge.apply, {
+    onResubscribe: bridge.reset
+  });
+  return bridge;
+}
 // src/tui.ts
 function useProjectBus(service, directory, channel, onMessage) {
   const projectId = deriveProjectId(directory);
   useServiceBus(service, () => projectId, channel, onMessage);
 }
 export {
+  useSlotStatusBridge,
   useServiceBus,
   useProjectBus,
   usePluginStatuses,
   deriveProjectId,
+  createStatusController,
+  createSlotStatusBridge,
   MemoryBusTui,
   BusTui
 };

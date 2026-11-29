@@ -61,12 +61,18 @@ export class StatusStore {
     if (!isState(data.state)) return null;
     if (typeof data.summary !== "string") return null;
 
+    const version =
+      typeof data.version === "string" && data.version.trim().length > 0
+        ? data.version.trim()
+        : undefined;
+
     const status: PluginStatus = {
       plugin: data.plugin,
       state: data.state,
       // Collapse whitespace so a multi-line error message cannot break the
       // one-line-per-plugin layout.
       summary: data.summary.replace(/\s+/g, " ").trim(),
+      ...(version ? { version } : {}),
       ts:
         typeof data.ts === "number" && Number.isFinite(data.ts)
           ? data.ts

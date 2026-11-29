@@ -133,81 +133,10 @@ function Spinner(props) {
     }
   });
 }
-// src/status-guard.ts
-var REGISTRY_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/status-render-guard");
-var LISTENERS_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/status-render-guard-listeners");
-function registry() {
-  const globalStore = globalThis;
-  let map = globalStore[REGISTRY_KEY];
-  if (!map) {
-    map = new Map;
-    globalStore[REGISTRY_KEY] = map;
-  }
-  return map;
-}
-function listeners() {
-  const globalStore = globalThis;
-  let map = globalStore[LISTENERS_KEY];
-  if (!map) {
-    map = new Map;
-    globalStore[LISTENERS_KEY] = map;
-  }
-  return map;
-}
-function notifyReleased(name) {
-  const set = listeners().get(name);
-  if (!set)
-    return;
-  for (const listener of [...set]) {
-    try {
-      listener();
-    } catch {}
-  }
-}
-function createRenderGuard(name) {
-  return {
-    claim(instanceId) {
-      const owners = registry();
-      const current = owners.get(name);
-      if (current === undefined) {
-        owners.set(name, instanceId);
-        return true;
-      }
-      return current === instanceId;
-    },
-    release(instanceId) {
-      const owners = registry();
-      if (owners.get(name) === instanceId) {
-        owners.delete(name);
-        notifyReleased(name);
-      }
-    },
-    owner() {
-      return registry().get(name);
-    },
-    onChange(listener) {
-      const set = listeners();
-      let registered = set.get(name);
-      if (!registered) {
-        registered = new Set;
-        set.set(name, registered);
-      }
-      registered.add(listener);
-      return () => {
-        const current = set.get(name);
-        if (!current)
-          return;
-        current.delete(listener);
-        if (current.size === 0)
-          set.delete(name);
-      };
-    }
-  };
-}
-var statusPanelGuard = createRenderGuard("status-panel");
-var statusLineGuard = createRenderGuard("status-line");
-
 // src/status-view.ts
+function readStatuses(source) {
+  return typeof source === "function" ? source() : source;
+}
 var STATUS_SYMBOLS = {
   ok: "\u2713",
   warn: "\u26A0",
@@ -263,7 +192,8 @@ function buildStatusRow(status) {
     plugin: status.plugin,
     state: status.state,
     symbol: statusSymbol(status.state),
-    summary: status.summary
+    summary: status.summary,
+    ...status.version ? { version: status.version } : {}
   };
   if (hasProgress(status.progress)) {
     row.progress = {
@@ -283,139 +213,106 @@ function buildStatusRows(statuses, opts) {
 }
 
 // src/tui-components/status-panel.ts
-var instanceCounter = 0;
 function StatusPanel(props) {
-  const instanceId = `status-panel-${++instanceCounter}-${Math.random().toString(36).slice(2)}`;
-  const [active, setActive] = createSignal(false);
-  let stopGuard;
-  onMount(() => {
-    const sync = () => setActive(statusPanelGuard.claim(instanceId));
-    sync();
-    stopGuard = statusPanelGuard.onChange(sync);
-  });
-  onCleanup(() => {
-    stopGuard?.();
-    statusPanelGuard.release(instanceId);
-  });
-  const rows = createMemo(() => buildStatusRows(props.statuses));
-  return jsx(Show, {
-    get when() {
-      return active();
+  const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses)));
+  return jsxs("box", {
+    flexDirection: "column",
+    get width() {
+      return props.width ?? "100%";
     },
     get children() {
-      return jsxs("box", {
-        flexDirection: "column",
-        get width() {
-          return props.width ?? "100%";
+      const children = [];
+      if (props.title) {
+        children.push(jsx("text", {
+          get children() {
+            return props.title;
+          }
+        }));
+      }
+      children.push(jsx(Show, {
+        get when() {
+          return rows().length === 0;
         },
         get children() {
-          const children = [];
-          if (props.title) {
-            children.push(jsx("text", {
-              get children() {
-                return props.title;
-              }
-            }));
-          }
-          children.push(jsx(Show, {
-            get when() {
-              return rows().length === 0;
+          return jsx("text", {
+            get fg() {
+              return statusMutedColor(props.theme);
             },
             get children() {
-              return jsx("text", {
-                get fg() {
-                  return statusMutedColor(props.theme);
-                },
-                get children() {
-                  return props.emptyText ?? "No plugin status";
-                }
-              });
+              return props.emptyText ?? "No plugin status";
             }
-          }), jsx(For, {
-            get each() {
-              return rows();
-            },
-            get children() {
-              return (row) => jsxs("box", {
-                flexDirection: "row",
-                get children() {
-                  const items = [
-                    jsx("text", {
-                      get fg() {
-                        return statusColor(row.state, props.theme);
-                      },
-                      get children() {
-                        return row.symbol;
-                      }
-                    }),
-                    jsx("text", {
-                      get children() {
-                        return ` ${row.plugin}`;
-                      }
-                    }),
-                    jsx("text", {
-                      get children() {
-                        return `: ${row.summary}`;
-                      }
-                    })
-                  ];
-                  if (row.progress) {
-                    const progress = row.progress;
-                    items.push(jsx("text", {
-                      get children() {
-                        return ` ${progress.label}`;
-                      }
-                    }), jsx(ProgressBar, {
-                      get current() {
-                        return progress.current;
-                      },
-                      get total() {
-                        return progress.total;
-                      },
-                      get width() {
-                        return "auto";
-                      },
-                      get barWidth() {
-                        return props.barWidth ?? 10;
-                      },
-                      get showLabel() {
-                        return false;
-                      },
-                      get fillBg() {
-                        return statusColor(row.state, props.theme);
-                      }
-                    }));
-                  }
-                  return items;
-                }
-              });
-            }
-          }));
-          return children;
+          });
         }
-      });
+      }), jsx(For, {
+        get each() {
+          return rows();
+        },
+        get children() {
+          return (row) => jsxs("box", {
+            flexDirection: "row",
+            get children() {
+              const items = [
+                jsx("text", {
+                  get fg() {
+                    return statusColor(row.state, props.theme);
+                  },
+                  get children() {
+                    return row.symbol;
+                  }
+                }),
+                jsx("text", {
+                  get children() {
+                    return ` ${row.plugin}${row.version ? ` ${row.version}` : ""}`;
+                  }
+                }),
+                jsx("text", {
+                  get children() {
+                    return `: ${row.summary}`;
+                  }
+                })
+              ];
+              if (row.progress) {
+                const progress = row.progress;
+                items.push(jsx("text", {
+                  get children() {
+                    return ` ${progress.label}`;
+                  }
+                }), jsx(ProgressBar, {
+                  get current() {
+                    return progress.current;
+                  },
+                  get total() {
+                    return progress.total;
+                  },
+                  get width() {
+                    return "auto";
+                  },
+                  get barWidth() {
+                    return props.barWidth ?? 10;
+                  },
+                  get showLabel() {
+                    return false;
+                  },
+                  get fillBg() {
+                    return statusColor(row.state, props.theme);
+                  }
+                }));
+              }
+              return items;
+            }
+          });
+        }
+      }));
+      return children;
     }
   });
 }
 // src/tui-components/status-line.ts
-var instanceCounter2 = 0;
 function StatusLine(props) {
-  const instanceId = `status-line-${++instanceCounter2}-${Math.random().toString(36).slice(2)}`;
-  const [active, setActive] = createSignal(false);
-  let stopGuard;
-  onMount(() => {
-    const sync = () => setActive(statusLineGuard.claim(instanceId));
-    sync();
-    stopGuard = statusLineGuard.onChange(sync);
-  });
-  onCleanup(() => {
-    stopGuard?.();
-    statusLineGuard.release(instanceId);
-  });
-  const rows = createMemo(() => buildStatusRows(props.statuses, { lineOnly: true }));
+  const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses), { lineOnly: true }));
   return jsx(Show, {
     get when() {
-      return active() && rows().length > 0;
+      return rows().length > 0;
     },
     get children() {
       return jsx("box", {

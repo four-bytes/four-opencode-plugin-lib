@@ -17,6 +17,11 @@ export interface ReportStatusInput {
   plugin: string;
   state: PluginStatusState;
   summary: string;
+  /**
+   * Plugin package version (build-time constant, e.g. "1.8.23"). Set once per
+   * plugin: the reporter remembers it and attaches it to every later status.
+   */
+  version?: string;
   detail?: string;
   progress?: StatusProgress;
 }
@@ -26,6 +31,7 @@ export interface PluginStatus {
   plugin: string;
   state: PluginStatusState;
   summary: string;
+  version?: string;
   progress?: StatusProgress;
   ts: number;
 }
@@ -115,6 +121,8 @@ export function createStatusReporter(
 ): StatusReporter {
   const now = opts.now ?? (() => Date.now());
   const logger = opts.logger ?? getDefaultLogger();
+  // Version is set once per plugin and then retained on every later status.
+  const versions = new Map<string, string>();
 
   async function publisher(): Promise<StatusPublisher> {
     if (opts.publisher) return await opts.publisher;
@@ -176,10 +184,15 @@ export function createStatusReporter(
   async function reportStatus(input: ReportStatusInput): Promise<void> {
     const ts = timestamp();
 
+    const providedVersion = input.version?.trim();
+    if (providedVersion) versions.set(input.plugin, providedVersion);
+    const version = providedVersion || versions.get(input.plugin);
+
     const status: PluginStatus = {
       plugin: input.plugin,
       state: input.state,
       summary: input.summary,
+      ...(version ? { version } : {}),
       ...(input.progress ? { progress: input.progress } : {}),
       ts,
     };
@@ -188,6 +201,7 @@ export function createStatusReporter(
       plugin: input.plugin,
       state: input.state,
       summary: input.summary,
+      version,
       detail: input.detail,
       progress: input.progress,
       ts,

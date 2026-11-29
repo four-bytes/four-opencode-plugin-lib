@@ -2,54 +2,34 @@ import {
   For,
   Show,
   createMemo,
-  createSignal,
-  onMount,
-  onCleanup,
   jsx,
   jsxs,
 } from "../opentui-runtime.js";
-import { statusLineGuard } from "../status-guard.js";
 import {
   buildStatusRows,
+  readStatuses,
   statusColor,
   type StatusRow,
+  type StatusSource,
   type StatusTheme,
 } from "../status-view.js";
-import type { PluginStatus } from "../status.js";
 
 export interface StatusLineProps {
-  statuses: PluginStatus[];
+  statuses: StatusSource;
   theme?: StatusTheme;
   width?: number | "auto" | `${number}%`;
 }
 
-let instanceCounter = 0;
-
 export function StatusLine(props: StatusLineProps) {
-  const instanceId = `status-line-${++instanceCounter}-${Math.random()
-    .toString(36)
-    .slice(2)}`;
-  const [active, setActive] = createSignal(false);
-  let stopGuard: (() => void) | undefined;
-
-  onMount(() => {
-    const sync = () => setActive(statusLineGuard.claim(instanceId));
-    sync();
-    // A denied instance re-claims when the owning instance unmounts.
-    stopGuard = statusLineGuard.onChange(sync);
-  });
-  onCleanup(() => {
-    stopGuard?.();
-    statusLineGuard.release(instanceId);
-  });
-
+  // Slot-safe: no onMount, no signal write. Reads go through the source
+  // accessor inside the memo so a status change repaints the rows in place.
   const rows = createMemo(() =>
-    buildStatusRows(props.statuses, { lineOnly: true }),
+    buildStatusRows(readStatuses(props.statuses), { lineOnly: true }),
   );
 
   return jsx(Show, {
     get when() {
-      return active() && rows().length > 0;
+      return rows().length > 0;
     },
     get children() {
       return jsx("box", {
