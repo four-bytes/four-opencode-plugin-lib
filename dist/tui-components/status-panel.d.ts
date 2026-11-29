@@ -1,7 +1,6 @@
-import { type StatusTheme } from "../status-view.js";
-import type { PluginStatus } from "../status.js";
+import { type StatusSource, type StatusTheme } from "../status-view.js";
 export interface StatusPanelProps {
-    statuses: PluginStatus[];
+    statuses: StatusSource;
     theme?: StatusTheme;
     barWidth?: number;
     width?: number | "auto" | `${number}%`;

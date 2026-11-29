@@ -3,8 +3,10 @@ export { MemoryBusTui } from "./bus-tui.js";
 export { useServiceBus } from "./tui-hooks.js";
 export type { BusEnvelope, BusHealth, PortInfo, BusCallback, Unsubscribe, } from "./types.js";
 export { deriveProjectId } from "./derive-project-id.js";
-export { usePluginStatuses } from "./status-hook.js";
+export { createStatusController, createSlotStatusBridge, usePluginStatuses, useSlotStatusBridge, } from "./status-hook.js";
+export type { SlotRendererLike, SlotStatusBridge, StatusController, } from "./status-hook.js";
 export type { PluginStatus, PluginStatusState, StatusProgress, ReportStatusInput, StatusCleared, StatusPayload, } from "./status.js";
+export type { StatusSource } from "./status-view.js";
 export type { StatusToast } from "./status-toast.js";
 /**
  * Project-scoped reactive bus subscription.

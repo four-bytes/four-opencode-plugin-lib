@@ -22,3 +22,34 @@ export declare function createStatusController(toast?: StatusToast): StatusContr
 export declare function usePluginStatuses(opts?: {
     toast?: StatusToast;
 }): () => PluginStatus[];
+/** Minimal structural shape of `api.renderer` (avoids an @opentui/core dep). */
+export interface SlotRendererLike {
+    requestRender?: () => void;
+}
+export interface SlotStatusBridge {
+    /** Reactive, retained, severity-sorted statuses. Pass it to a component. */
+    statuses: () => PluginStatus[];
+    /** Apply one bus payload (status or cleared). */
+    apply: (payload: unknown) => void;
+    /** Drop all retained state (used when the transport is replaced). */
+    reset: () => void;
+}
+/**
+ * The reactive core of the slot bridge, split out so it is testable without a
+ * bus. Create it inside a renderer-owned component, not in a detached root.
+ */
+export declare function createSlotStatusBridge(renderer?: SlotRendererLike): SlotStatusBridge;
+/**
+ * Slot-safe status bridge. Call ONCE inside a component mounted by the slot
+ * renderer:
+ *
+ *   const Home = () => {
+ *     const bridge = useSlotStatusBridge(api.renderer);
+ *     return <StatusPanel statuses={bridge.statuses} />;
+ *   };
+ *   api.slots.register({ slots: { home_bottom: () => <Home /> } });
+ *
+ * Never call it in the slot renderer function itself or in a detached
+ * `createRoot` — its effects would not be owned by the host renderer.
+ */
+export declare function useSlotStatusBridge(renderer?: SlotRendererLike): SlotStatusBridge;

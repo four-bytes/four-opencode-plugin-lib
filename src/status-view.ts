@@ -9,6 +9,19 @@ import type {
   StatusProgress,
 } from "./status.js";
 
+/**
+ * A plain array is a one-shot snapshot. An accessor (a signal, or the `statuses`
+ * accessor returned by `useSlotStatusBridge`) is read inside the component's
+ * memo, so updates reconcile in place and repaint a TUI slot.
+ */
+export type StatusSource =
+  | readonly PluginStatus[]
+  | (() => readonly PluginStatus[]);
+
+export function readStatuses(source: StatusSource): readonly PluginStatus[] {
+  return typeof source === "function" ? source() : source;
+}
+
 export const STATUS_SYMBOLS: Record<PluginStatusState, string> = {
   ok: "✓",
   warn: "⚠",
@@ -81,7 +94,9 @@ export function compareStatuses(a: PluginStatus, b: PluginStatus): number {
   return 0;
 }
 
-export function sortStatuses(statuses: PluginStatus[]): PluginStatus[] {
+export function sortStatuses(
+  statuses: readonly PluginStatus[],
+): PluginStatus[] {
   return [...statuses].sort(compareStatuses);
 }
 
@@ -96,6 +111,7 @@ export interface StatusRow {
   state: PluginStatusState;
   symbol: string;
   summary: string;
+  version?: string;
   progress?: StatusRowProgress;
 }
 
@@ -105,6 +121,7 @@ export function buildStatusRow(status: PluginStatus): StatusRow {
     state: status.state,
     symbol: statusSymbol(status.state),
     summary: status.summary,
+    ...(status.version ? { version: status.version } : {}),
   };
   if (hasProgress(status.progress)) {
     row.progress = {
@@ -117,7 +134,7 @@ export function buildStatusRow(status: PluginStatus): StatusRow {
 }
 
 export function buildStatusRows(
-  statuses: PluginStatus[],
+  statuses: readonly PluginStatus[],
   opts?: { lineOnly?: boolean },
 ): StatusRow[] {
   let rows = sortStatuses(statuses).map(buildStatusRow);
@@ -129,5 +146,6 @@ export function buildStatusRows(
 
 export function renderStatusRowText(row: StatusRow): string {
   const progress = row.progress ? ` ${row.progress.label}` : "";
-  return `${row.symbol} ${row.plugin}: ${row.summary}${progress}`;
+  const version = row.version ? ` ${row.version}` : "";
+  return `${row.symbol} ${row.plugin}${version}: ${row.summary}${progress}`;
 }

@@ -68,3 +68,84 @@ export function usePluginStatuses(
 
   return controller.statuses;
 }
+
+// ---------------------------------------------------------------------------
+// Slot-safe status bridge for opencode 1.19.6+ TUI slot renderers.
+//
+// A slot's content is rendered once and then updated through host-owned
+// reactive primitives. Hooks created in a detached `createRoot` never
+// subscribe, and a plugin-owned signal is a snapshot in some host versions.
+// `useSlotStatusBridge` must therefore be called from a component that the
+// slot renderer mounts (never from the slot renderer function itself). It
+// keeps the signal in that renderer-owned root and asks the host renderer for
+// the next frame after every update.
+// ---------------------------------------------------------------------------
+
+/** Minimal structural shape of `api.renderer` (avoids an @opentui/core dep). */
+export interface SlotRendererLike {
+  requestRender?: () => void;
+}
+
+export interface SlotStatusBridge {
+  /** Reactive, retained, severity-sorted statuses. Pass it to a component. */
+  statuses: () => PluginStatus[];
+  /** Apply one bus payload (status or cleared). */
+  apply: (payload: unknown) => void;
+  /** Drop all retained state (used when the transport is replaced). */
+  reset: () => void;
+}
+
+function requestRepaint(renderer?: SlotRendererLike): void {
+  try {
+    renderer?.requestRender?.();
+  } catch {
+    // A destroyed renderer must never break status publication or the TUI.
+  }
+}
+
+/**
+ * The reactive core of the slot bridge, split out so it is testable without a
+ * bus. Create it inside a renderer-owned component, not in a detached root.
+ */
+export function createSlotStatusBridge(
+  renderer?: SlotRendererLike,
+): SlotStatusBridge {
+  const controller = createStatusController();
+
+  return {
+    statuses: controller.statuses,
+    apply(payload: unknown): void {
+      controller.apply(payload);
+      // Host-owned repaint path: plugin signals alone do not always schedule a
+      // frame inside a slot, so ask the renderer explicitly.
+      requestRepaint(renderer);
+    },
+    reset(): void {
+      controller.reset();
+      requestRepaint(renderer);
+    },
+  };
+}
+
+/**
+ * Slot-safe status bridge. Call ONCE inside a component mounted by the slot
+ * renderer:
+ *
+ *   const Home = () => {
+ *     const bridge = useSlotStatusBridge(api.renderer);
+ *     return <StatusPanel statuses={bridge.statuses} />;
+ *   };
+ *   api.slots.register({ slots: { home_bottom: () => <Home /> } });
+ *
+ * Never call it in the slot renderer function itself or in a detached
+ * `createRoot` — its effects would not be owned by the host renderer.
+ */
+export function useSlotStatusBridge(
+  renderer?: SlotRendererLike,
+): SlotStatusBridge {
+  const bridge = createSlotStatusBridge(renderer);
+  useServiceBus("status", () => "plugin", "+", bridge.apply, {
+    onResubscribe: bridge.reset,
+  });
+  return bridge;
+}

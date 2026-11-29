@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { createStatusController } from "../src/status-hook";
+import { createStatusController, createSlotStatusBridge } from "../src/status-hook";
 import { resetStatusToastState } from "../src/status-toast";
 import type { ToastVariant } from "../src/toast";
 
@@ -72,5 +72,44 @@ describe("createStatusController", () => {
     controller.apply(null);
     controller.apply({ plugin: "p", state: "bogus", summary: "s" });
     expect(controller.statuses()).toEqual([]);
+  });
+});
+
+describe("createSlotStatusBridge", () => {
+  it("keeps statuses reactive and asks the host renderer to repaint", () => {
+    let repaints = 0;
+    const bridge = createSlotStatusBridge({
+      requestRender: () => {
+        repaints += 1;
+      },
+    });
+
+    bridge.apply({
+      plugin: "brain",
+      state: "ok",
+      summary: "Indexed 1500 files",
+      version: "1.8.23",
+      ts: 1,
+    });
+
+    expect(repaints).toBe(1);
+    expect(bridge.statuses()[0]?.version).toBe("1.8.23");
+
+    bridge.reset();
+    expect(repaints).toBe(2);
+    expect(bridge.statuses()).toEqual([]);
+  });
+
+  it("never lets a destroyed renderer break status handling", () => {
+    const bridge = createSlotStatusBridge({
+      requestRender: () => {
+        throw new Error("renderer destroyed");
+      },
+    });
+
+    expect(() =>
+      bridge.apply({ plugin: "p", state: "warn", summary: "s", ts: 1 }),
+    ).not.toThrow();
+    expect(bridge.statuses()).toHaveLength(1);
   });
 });
