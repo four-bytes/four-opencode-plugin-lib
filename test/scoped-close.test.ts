@@ -8,39 +8,27 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
-import { spawn, type Subprocess } from "bun";
-import { join } from "node:path";
-import { homedir } from "node:os";
+import type { Subprocess } from "bun";
 import { BusClient } from "../src/bus-client.js";
 import { BusTui } from "../src/bus-tui.js";
-import { BUS_PORT } from "../src/types.js";
-
-const BUS_BINARY = join(homedir(), ".local", "bin", "four-local-bus");
-
-async function startBus(): Promise<Subprocess> {
-  const proc = spawn([BUS_BINARY], { stdio: ["ignore", "pipe", "pipe"] });
-  // Wait for bus to initialize (fixed port 4099)
-  await new Promise((r) => setTimeout(r, 1000));
-  return proc;
-}
+import { startBus, stopBus } from "./bus-test-support.js";
 
 describe("Scoped bus close (P1 bug #10)", () => {
   let busProcess: Subprocess | null = null;
+  let busPort = 0;
 
   beforeAll(async () => {
-    busProcess = await startBus();
-    await new Promise((r) => setTimeout(r, 200));
+    const started = await startBus();
+    busProcess = started.proc;
+    busPort = started.port;
   }, 10000);
 
   afterAll(async () => {
-    if (busProcess) {
-      busProcess.kill();
-      await busProcess.exited;
-    }
+    await stopBus(busProcess);
   });
 
   it("ScopedBusTui.close() does not close the parent bus", async () => {
-    const tui = await BusTui.connect();
+    const tui = await BusTui.connect(undefined, { port: busPort });
     const scopedA = tui.forService("pluginA");
     const scopedB = tui.forService("pluginB");
 
@@ -56,7 +44,7 @@ describe("Scoped bus close (P1 bug #10)", () => {
     await new Promise((r) => setTimeout(r, 100));
 
     // scopedB and the parent bus must still receive messages
-    const client = await BusClient.connect();
+    const client = await BusClient.connect({ port: busPort });
     await client.publish("pluginB/status", { ok: true });
     await new Promise((r) => setTimeout(r, 500));
 
@@ -67,7 +55,7 @@ describe("Scoped bus close (P1 bug #10)", () => {
   });
 
   it("ScopedBusClient.close() is a no-op (defense in depth)", async () => {
-    const client = await BusClient.connect();
+    const client = await BusClient.connect({ port: busPort });
     const scopedC = client.forService("pluginC");
 
     // Should be safe to call — and must not break the parent
@@ -80,7 +68,7 @@ describe("Scoped bus close (P1 bug #10)", () => {
   });
 
   it("scoped close can be called multiple times safely", async () => {
-    const tui = await BusTui.connect();
+    const tui = await BusTui.connect(undefined, { port: busPort });
     const scoped = tui.forService("pluginD");
 
     // Idempotent — multiple scoped.close() must not compound
@@ -89,7 +77,7 @@ describe("Scoped bus close (P1 bug #10)", () => {
     scoped.close();
 
     // Parent still healthy
-    const client = await BusClient.connect();
+    const client = await BusClient.connect({ port: busPort });
     await expect(
       client.publish("pluginD/status", { n: 1 }),
     ).resolves.toBeUndefined();

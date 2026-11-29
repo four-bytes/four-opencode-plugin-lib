@@ -90,8 +90,8 @@ class BusTui {
   constructor(port) {
     this.port = port;
   }
-  static async connect(_timeoutMs) {
-    const port = BUS_PORT;
+  static async connect(_timeoutMs, opts) {
+    const port = opts?.port ?? BUS_PORT;
     const bus = new BusTui(port);
     try {
       await bus.open();

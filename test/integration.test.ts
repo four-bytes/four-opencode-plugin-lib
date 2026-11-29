@@ -9,49 +9,42 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
-import { spawn, type Subprocess } from "bun";
+import type { Subprocess } from "bun";
 import { BusClient } from "../src/bus-client.js";
 import { BusTui } from "../src/bus-tui.js";
-import { BUS_PORT } from "../src/types.js";
-
-const BUS_BINARY = "/home/robby/.local/bin/four-local-bus";
+import { startBus, stopBus } from "./bus-test-support.js";
 
 describe("Plugin Bus Integration", () => {
   let busProcess: Subprocess | null = null;
+  let busPort = 0;
 
   beforeAll(async () => {
-    // Start bus binary
-    busProcess = spawn([BUS_BINARY], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-
-    // Wait for bus to be ready (fixed port 4099)
-    await new Promise((r) => setTimeout(r, 1000));
+    // Start our own bus and target its reported port (4099, or 4098 when the
+    // host's live bus already holds 4099) so tests never share host bus state.
+    const started = await startBus();
+    busProcess = started.proc;
+    busPort = started.port;
   }, 10000);
 
   afterAll(async () => {
-    if (busProcess) {
-      busProcess.kill();
-      await busProcess.exited;
-    }
+    await stopBus(busProcess);
   });
 
   it("starts and reports healthy", async () => {
-    const client = await BusClient.connect();
+    const client = await BusClient.connect({ port: busPort });
     const healthy = await client.healthCheck();
     expect(healthy).toBe(true);
-    expect(client.activePort).toBe(BUS_PORT);
+    expect(client.activePort).toBe(busPort);
   });
 
   it("publishes and receives via last-value cache", async () => {
-    const client = await BusClient.connect();
+    const client = await BusClient.connect({ port: busPort });
 
     // Publish a message
     await client.publish("test/integration", { hello: "world", count: 42 });
 
     // Connect BusTui and subscribe — should receive cached message
-    const tui = await BusTui.connect();
+    const tui = await BusTui.connect(undefined, { port: busPort });
 
     const received: unknown[] = [];
     tui.subscribe("test/integration", (msg) => {
@@ -69,8 +62,8 @@ describe("Plugin Bus Integration", () => {
   });
 
   it("delivers real-time messages after subscription", async () => {
-    const client = await BusClient.connect();
-    const tui = await BusTui.connect();
+    const client = await BusClient.connect({ port: busPort });
+    const tui = await BusTui.connect(undefined, { port: busPort });
 
     const received: unknown[] = [];
     tui.subscribe("test/realtime", (msg) => {
@@ -92,8 +85,8 @@ describe("Plugin Bus Integration", () => {
   });
 
   it("supports wildcard channel matching", async () => {
-    const client = await BusClient.connect();
-    const tui = await BusTui.connect();
+    const client = await BusClient.connect({ port: busPort });
+    const tui = await BusTui.connect(undefined, { port: busPort });
 
     const received: unknown[] = [];
     tui.subscribe("test/+/wildcard", (msg) => {
@@ -116,8 +109,8 @@ describe("Plugin Bus Integration", () => {
   });
 
   it("handles unsubscription", async () => {
-    const client = await BusClient.connect();
-    const tui = await BusTui.connect();
+    const client = await BusClient.connect({ port: busPort });
+    const tui = await BusTui.connect(undefined, { port: busPort });
 
     const received: unknown[] = [];
     const unsub = tui.subscribe("test/unsub", (msg) => {
