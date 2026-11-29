@@ -31,6 +31,7 @@ mock.module("../src/opentui-runtime.js", () => {
     }) => props.each.map((item, index) => props.children(item, () => index)),
     Show: (props: { when: unknown; children: unknown }) =>
       props.when ? props.children : null,
+    createEffect: solid.createEffect,
     createMemo,
     createSignal,
     onMount,
@@ -43,6 +44,7 @@ mock.module("../src/opentui-runtime.js", () => {
 const { StatusPanel } = await import("../src/tui-components/status-panel");
 const { StatusLine } = await import("../src/tui-components/status-line");
 const { ProgressBar } = await import("../src/tui-components/progress-bar");
+const { createSlotStatusBridge } = await import("../src/status-hook");
 
 function status(
   plugin: string,
@@ -275,6 +277,38 @@ describe("StatusPanel", () => {
 
     expect(out).toContain("brain 1.8.23");
     expect(out).toContain("Indexed 1500 files");
+  });
+});
+
+describe("slot bridge under the host runtime", () => {
+  it("repaints a mounted StatusPanel when a bridge update arrives", () => {
+    let repaints = 0;
+    const bridge = createSlotStatusBridge({
+      requestRender: () => {
+        repaints += 1;
+      },
+    });
+    const host = mountSlot(StatusPanel, bridge.statuses);
+
+    expect(host.output()).toContain("No plugin status");
+
+    const paintsBefore = host.paints();
+    bridge.apply({
+      plugin: "brain",
+      state: "ok",
+      summary: "Indexed 1500 files",
+      version: "1.8.23",
+      ts: 1,
+    });
+
+    // Bridge signal and StatusPanel memo come from the same host runtime, so
+    // the update reaches the panel without a remount. With two Solid runtimes
+    // this stays on "No plugin status" and never repaints (#79).
+    expect(host.mounts()).toBe(1);
+    expect(host.paints()).toBeGreaterThan(paintsBefore);
+    expect(host.output()).toContain("brain 1.8.23: Indexed 1500 files");
+    expect(repaints).toBe(1);
+    host.dispose();
   });
 });
 

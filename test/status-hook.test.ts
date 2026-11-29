@@ -1,7 +1,31 @@
-import { beforeEach, describe, expect, it } from "bun:test";
-import { createStatusController, createSlotStatusBridge } from "../src/status-hook";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
+import type * as Solid from "solid-js";
 import { resetStatusToastState } from "../src/status-toast";
 import type { ToastVariant } from "../src/toast";
+
+// The hook imports Solid through the single host-runtime indirection. Bun
+// resolves bare `solid-js` to the SSR build (no reactive graph), so load the
+// real client build and mock the indirection with it — the same module the
+// components resolve in the host.
+const solid = (await import(
+  new URL("../node_modules/solid-js/dist/solid.js", import.meta.url).href
+)) as typeof Solid;
+
+mock.module("../src/opentui-runtime.js", () => ({
+  For: solid.For,
+  Show: solid.Show,
+  createEffect: solid.createEffect,
+  createMemo: solid.createMemo,
+  createSignal: solid.createSignal,
+  onMount: solid.onMount,
+  onCleanup: solid.onCleanup,
+  jsx: () => null,
+  jsxs: () => null,
+}));
+
+const { createStatusController, createSlotStatusBridge } = await import(
+  "../src/status-hook"
+);
 
 type Call = { message: string; variant?: ToastVariant };
 

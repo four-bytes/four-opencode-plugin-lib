@@ -1,4 +1,9 @@
-import { createSignal, createEffect, onMount, onCleanup } from "solid-js";
+import {
+  createSignal,
+  createEffect,
+  onMount,
+  onCleanup,
+} from "./opentui-runtime.js";
 import { BusTui, MemoryBusTui } from "./bus-tui.js";
 
 /**

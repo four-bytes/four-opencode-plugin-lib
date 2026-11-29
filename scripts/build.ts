@@ -1,5 +1,5 @@
 import { build } from "bun";
-import { rmSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 
 // Clear stale artifacts (e.g. old untranspiled .jsx copies) before rebuilding
 rmSync("dist", { recursive: true, force: true });
@@ -18,15 +18,23 @@ if (!result.success) {
   process.exit(1);
 }
 
-// Build TUI entry point (separate bundle for opencode TUI plugins)
+// Build TUI entry point (separate bundle for opencode TUI plugins). Solid must
+// resolve through the host runtime module exactly like tui-components: a second
+// `solid-js` instance creates signals that the host's effects never observe, so
+// a StatusPanel would stay frozen. `solid-js` stays external on purpose so an
+// accidental direct import remains visible to the build guard below instead of
+// being bundled into a second runtime.
 const tuiResult = await build({
   entrypoints: ["src/tui.ts"],
   outdir: "dist",
   target: "bun",
   format: "esm",
-  // No minify: opencode rewrites `from "solid-js"` imports by regex on the
-  // built output, and minified `from"solid-js"` (no space) does not match.
-  external: ["solid-js", "@opentui/solid"],
+  external: [
+    "solid-js",
+    "opentui:runtime-module:solid-js",
+    "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime",
+    "@opentui/solid",
+  ],
 });
 if (!tuiResult.success) {
   console.error("TUI build failed:", tuiResult.logs);
@@ -52,6 +60,33 @@ const componentsResult = await build({
 });
 if (!componentsResult.success) {
   console.error("TUI components build failed:", componentsResult.logs);
+  process.exit(1);
+}
+
+// AC #79: the shipped TUI bundles must share the host's single Solid runtime.
+// StatusPanel/StatusLine effects only observe signals created by the module the
+// host provides (`opentui:runtime-module:solid-js`); a plain `solid-js` import in
+// any TUI bundle silently reintroduces the two-runtime bug.
+const HOST_SOLID = "opentui:runtime-module:solid-js";
+const PLAIN_SOLID_IMPORT = /(?:\bfrom\s+|\bimport\s+)["']solid-js["']/;
+const tuiBundles = [
+  "dist/tui.js",
+  ...readdirSync("dist/tui-components")
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => `dist/tui-components/${name}`),
+];
+const offenders = tuiBundles.filter((file) =>
+  PLAIN_SOLID_IMPORT.test(readFileSync(file, "utf8")),
+);
+if (offenders.length > 0) {
+  console.error(
+    `TUI bundles must import Solid from "${HOST_SOLID}", not plain "solid-js":\n` +
+      offenders.map((file) => `  - ${file}`).join("\n"),
+  );
+  process.exit(1);
+}
+if (!readFileSync("dist/tui.js", "utf8").includes(HOST_SOLID)) {
+  console.error(`dist/tui.js does not import "${HOST_SOLID}".`);
   process.exit(1);
 }
 
