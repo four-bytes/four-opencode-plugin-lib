@@ -43,28 +43,42 @@ export function useServiceBus(
   onMount(() => {
     let retryTimeout: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
+    // One in-process fallback for the lifetime of this hook. Creating a new
+    // MemoryBusTui on every failed retry stacked subscriptions and could
+    // saturate the TUI when the Go bus stayed unreachable.
+    let fallbackBus: MemoryBusTui | null = null;
+    let retryDelay = 5_000;
+    const MAX_RETRY_DELAY_MS = 60_000;
 
     const tryConnect = () => {
       BusTui.connect()
         .then((b) => {
           if (disposed) { b.close(); return; }
           const old = busTui();
-          if (old) old.close();
+          if (old && old !== b) old.close();
+          if (fallbackBus) {
+            fallbackBus.close();
+            fallbackBus = null;
+          }
+          retryDelay = 5_000;
           setBusTui(b);
         })
         .catch(() => {
           if (disposed) return;
           // Same-process fallback only when no HTTP polling endpoint is configured.
           if (!opts?.pollEndpoint) {
-            setBusTui(new MemoryBusTui());
+            if (!fallbackBus) fallbackBus = new MemoryBusTui();
+            if (busTui() !== fallbackBus) setBusTui(fallbackBus);
           }
-          // Always retry — even after MemoryBusTui fallback, so the real Go bus
-          // can be recovered when it becomes available.
+          // Bounded exponential backoff: keep the single fallback and retry the
+          // real bus more slowly instead of spawning a new fallback every 5 s.
           if (retryTimeout === null) {
             retryTimeout = setTimeout(() => {
               retryTimeout = null;
               tryConnect();
-            }, 5000);
+            }, retryDelay);
+            (retryTimeout as unknown as { unref?: () => void })?.unref?.();
+            retryDelay = Math.min(retryDelay * 2, MAX_RETRY_DELAY_MS);
           }
         });
     };
@@ -74,6 +88,8 @@ export function useServiceBus(
     onCleanup(() => {
       disposed = true;
       if (retryTimeout !== null) clearTimeout(retryTimeout);
+      fallbackBus?.close();
+      fallbackBus = null;
     });
   });
 

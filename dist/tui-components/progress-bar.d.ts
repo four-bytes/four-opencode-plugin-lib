@@ -10,4 +10,10 @@ export interface ProgressBarProps {
     unfillFg?: string;
     unfillBg?: string;
 }
+/**
+ * Black or white, whichever has the higher WCAG contrast on `background`.
+ * Used for the label inside the bar so it stays readable on the filled and
+ * the unfilled part — never a fixed grey.
+ */
+export declare function readableTextColor(background: string): string;
 export declare function ProgressBar(props: ProgressBarProps): any;

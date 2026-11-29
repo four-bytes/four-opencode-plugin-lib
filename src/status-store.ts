@@ -42,6 +42,22 @@ function validPlugin(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+/** Plugin id of a status/cleared payload (or envelope), without mutating state. */
+export function statusPluginOf(raw: unknown): string | undefined {
+  const payload = unwrap(raw);
+  if (!payload || typeof payload !== "object") return undefined;
+  const plugin = (payload as Record<string, unknown>).plugin;
+  return validPlugin(plugin) ? plugin : undefined;
+}
+
+/** True when a status payload carries a progress object (throttle candidate). */
+export function statusPayloadHasProgress(raw: unknown): boolean {
+  const payload = unwrap(raw);
+  if (!payload || typeof payload !== "object") return false;
+  const progress = (payload as Record<string, unknown>).progress;
+  return !!progress && typeof progress === "object";
+}
+
 export class StatusStore {
   private readonly byPlugin = new Map<string, PluginStatus>();
 
