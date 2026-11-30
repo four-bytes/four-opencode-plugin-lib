@@ -14,9 +14,18 @@ export interface StatusTheme {
     error?: string;
     busy?: string;
     muted?: string;
+    /** Unfilled part of the progress bar. */
+    track?: string;
 }
+/**
+ * The opencode default theme ("opencode", dark) — used when a consumer passes
+ * no theme. Pass `statusThemeFromOpencode(api.theme.current)` to follow the
+ * active theme instead. Token mapping: ok → success, warn → warning,
+ * error → error, busy → info, muted → textMuted, track → backgroundElement.
+ */
 export declare const DEFAULT_STATUS_THEME: Required<StatusTheme>;
 export declare function statusColor(state: PluginStatusState, theme?: StatusTheme): string;
+export declare function statusTrackColor(theme?: StatusTheme): string;
 export declare function statusMutedColor(theme?: StatusTheme): string;
 export declare function hasProgress(progress?: StatusProgress): progress is StatusProgress;
 export declare function formatProgress(progress: StatusProgress): string;

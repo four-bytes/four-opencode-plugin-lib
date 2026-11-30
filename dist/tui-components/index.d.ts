@@ -10,4 +10,7 @@ export { StatusPanel } from "./status-panel.js";
 export type { StatusPanelProps } from "./status-panel.js";
 export { StatusLine } from "./status-line.js";
 export type { StatusLineProps } from "./status-line.js";
-export type { StatusSource } from "../status-view.js";
+export type { StatusSource, StatusTheme } from "../status-view.js";
+export { DEFAULT_STATUS_THEME } from "../status-view.js";
+export { statusThemeFromOpencode, toHexColor } from "../opencode-theme.js";
+export type { OpencodeColor, OpencodeThemeColors } from "../opencode-theme.js";

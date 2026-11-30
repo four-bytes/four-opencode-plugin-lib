@@ -42,3 +42,7 @@ export type {
 } from "./status.js";
 export { StatusStore } from "./status-store.js";
 export type { StatusUpdate } from "./status-store.js";
+export { DEFAULT_STATUS_THEME } from "./status-view.js";
+export type { StatusTheme } from "./status-view.js";
+export { statusThemeFromOpencode, toHexColor } from "./opencode-theme.js";
+export type { OpencodeColor, OpencodeThemeColors } from "./opencode-theme.js";

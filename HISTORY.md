@@ -2,6 +2,28 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.13.0] - 2026-11-30
+
+### Changed
+- Status colours follow the opencode theme instead of fixed Material colours
+  (#83). `DEFAULT_STATUS_THEME` and the `ProgressBar` defaults are now the
+  opencode default theme (dark): ok `#7fd88f`, warn `#f5a742`, error
+  `#e06c75`, busy `#56b6c2`, muted `#808080`, track `#1e1e1e` (was `#4caf50`,
+  `#ffb300`, `#ef5350`, `#42a5f5`, `#888`, `#2a2a2a`).
+
+### Added
+- `statusThemeFromOpencode(api.theme.current)` maps the active theme onto
+  `StatusTheme`: ok → `success`, warn → `warning`, error → `error`,
+  busy → `info`, muted → `textMuted`, track → `backgroundElement`; each missing
+  token falls back to the default. `toHexColor` converts opentui `RGBA` to hex.
+  Exported from `.` and `./tui-components`.
+- `StatusTheme.track`: the unfilled part of the progress bar in `StatusPanel` /
+  `StatusLine` (light themes no longer get a dark track).
+
+### Tests
+- Token mapping, RGBA/hex conversion, per-token fallback, defaults; the track
+  colour on both surfaces with a readable label on a light track.
+
 ## [0.12.6] - 2026-11-29
 
 ### Fixed

@@ -1,4 +1,105 @@
 // @bun
+// src/status-view.ts
+function readStatuses(source) {
+  return typeof source === "function" ? source() : source;
+}
+var STATUS_SYMBOLS = {
+  ok: "\u2713",
+  warn: "\u26A0",
+  error: "\u2717",
+  busy: "\u27F3"
+};
+function statusSymbol(state) {
+  return STATUS_SYMBOLS[state];
+}
+var DEFAULT_STATUS_THEME = {
+  ok: "#7fd88f",
+  warn: "#f5a742",
+  error: "#e06c75",
+  busy: "#56b6c2",
+  muted: "#808080",
+  track: "#1e1e1e"
+};
+function statusColor(state, theme) {
+  return theme?.[state] ?? DEFAULT_STATUS_THEME[state];
+}
+function statusTrackColor(theme) {
+  return theme?.track ?? DEFAULT_STATUS_THEME.track;
+}
+function statusMutedColor(theme) {
+  return theme?.muted ?? DEFAULT_STATUS_THEME.muted;
+}
+function hasProgress(progress) {
+  return !!progress && Number.isFinite(progress.current) && Number.isFinite(progress.total) && progress.total > 0;
+}
+function formatProgress(progress) {
+  return `${String(progress.current)}/${String(progress.total)}`;
+}
+function isStatusLineVisible(state) {
+  return state !== "ok";
+}
+var SEVERITY = {
+  busy: 0,
+  error: 1,
+  warn: 2,
+  ok: 3
+};
+function compareStatuses(a, b) {
+  const bySeverity = SEVERITY[a.state] - SEVERITY[b.state];
+  if (bySeverity !== 0)
+    return bySeverity;
+  if (a.plugin < b.plugin)
+    return -1;
+  if (a.plugin > b.plugin)
+    return 1;
+  return 0;
+}
+function sortStatuses(statuses) {
+  return [...statuses].sort(compareStatuses);
+}
+var ROW_CACHE = new WeakMap;
+function buildStatusRow(status) {
+  const cached = ROW_CACHE.get(status);
+  if (cached)
+    return cached;
+  const row = {
+    get plugin() {
+      return status.plugin;
+    },
+    get state() {
+      return status.state;
+    },
+    get symbol() {
+      return statusSymbol(status.state);
+    },
+    get summary() {
+      return status.summary;
+    },
+    get version() {
+      return status.version;
+    },
+    get progress() {
+      const progress = status.progress;
+      if (!hasProgress(progress))
+        return;
+      return {
+        current: progress.current,
+        total: progress.total,
+        label: formatProgress(progress)
+      };
+    }
+  };
+  ROW_CACHE.set(status, row);
+  return row;
+}
+function buildStatusRows(statuses, opts) {
+  let rows = sortStatuses(statuses).map(buildStatusRow);
+  if (opts?.lineOnly) {
+    rows = rows.filter((row) => isStatusLineVisible(row.state));
+  }
+  return rows;
+}
+
 // src/opentui-runtime.ts
 import {
   For,
@@ -52,8 +153,8 @@ function ProgressBar(props) {
   const pct = createMemo(() => props.total > 0 ? props.current / props.total * 100 : 0);
   const w = createMemo(() => props.barWidth ?? 10);
   const filledCount = createMemo(() => Math.round(props.current / props.total * w()));
-  const fillBg = createMemo(() => props.fillBg ?? "#4caf50");
-  const unfillBg = createMemo(() => props.unfillBg ?? "#2a2a2a");
+  const fillBg = createMemo(() => props.fillBg ?? DEFAULT_STATUS_THEME.ok);
+  const unfillBg = createMemo(() => props.unfillBg ?? DEFAULT_STATUS_THEME.track);
   const fillFg = createMemo(() => props.fillFg ?? readableTextColor(fillBg()));
   const unfillFg = createMemo(() => props.unfillFg ?? readableTextColor(unfillBg()));
   const text = createMemo(() => centerText(` ${pct().toFixed(1)}% `, w()));
@@ -158,107 +259,11 @@ function Spinner(props) {
     }
   });
 }
-// src/status-view.ts
-function readStatuses(source) {
-  return typeof source === "function" ? source() : source;
-}
-var STATUS_SYMBOLS = {
-  ok: "\u2713",
-  warn: "\u26A0",
-  error: "\u2717",
-  busy: "\u27F3"
-};
-function statusSymbol(state) {
-  return STATUS_SYMBOLS[state];
-}
-var DEFAULT_STATUS_THEME = {
-  ok: "#4caf50",
-  warn: "#ffb300",
-  error: "#ef5350",
-  busy: "#42a5f5",
-  muted: "#888"
-};
-function statusColor(state, theme) {
-  return theme?.[state] ?? DEFAULT_STATUS_THEME[state];
-}
-function statusMutedColor(theme) {
-  return theme?.muted ?? DEFAULT_STATUS_THEME.muted;
-}
-function hasProgress(progress) {
-  return !!progress && Number.isFinite(progress.current) && Number.isFinite(progress.total) && progress.total > 0;
-}
-function formatProgress(progress) {
-  return `${String(progress.current)}/${String(progress.total)}`;
-}
-function isStatusLineVisible(state) {
-  return state !== "ok";
-}
-var SEVERITY = {
-  busy: 0,
-  error: 1,
-  warn: 2,
-  ok: 3
-};
-function compareStatuses(a, b) {
-  const bySeverity = SEVERITY[a.state] - SEVERITY[b.state];
-  if (bySeverity !== 0)
-    return bySeverity;
-  if (a.plugin < b.plugin)
-    return -1;
-  if (a.plugin > b.plugin)
-    return 1;
-  return 0;
-}
-function sortStatuses(statuses) {
-  return [...statuses].sort(compareStatuses);
-}
-var ROW_CACHE = new WeakMap;
-function buildStatusRow(status) {
-  const cached = ROW_CACHE.get(status);
-  if (cached)
-    return cached;
-  const row = {
-    get plugin() {
-      return status.plugin;
-    },
-    get state() {
-      return status.state;
-    },
-    get symbol() {
-      return statusSymbol(status.state);
-    },
-    get summary() {
-      return status.summary;
-    },
-    get version() {
-      return status.version;
-    },
-    get progress() {
-      const progress = status.progress;
-      if (!hasProgress(progress))
-        return;
-      return {
-        current: progress.current,
-        total: progress.total,
-        label: formatProgress(progress)
-      };
-    }
-  };
-  ROW_CACHE.set(status, row);
-  return row;
-}
-function buildStatusRows(statuses, opts) {
-  let rows = sortStatuses(statuses).map(buildStatusRow);
-  if (opts?.lineOnly) {
-    rows = rows.filter((row) => isStatusLineVisible(row.state));
-  }
-  return rows;
-}
-
 // src/tui-components/status-progress.ts
 function StatusProgressView(props) {
   const label = createMemo(() => ` ${props.progress.label}`);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
+  const unfillBg = createMemo(() => statusTrackColor(props.theme));
   return jsxs("box", {
     flexDirection: "row",
     get children() {
@@ -286,6 +291,9 @@ function StatusProgressView(props) {
           },
           get fillBg() {
             return fillBg();
+          },
+          get unfillBg() {
+            return unfillBg();
           }
         })
       ];
@@ -449,11 +457,41 @@ function StatusLine(props) {
     }
   });
 }
+// src/opencode-theme.ts
+var hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+function toHexColor(color, fallback) {
+  if (!color)
+    return fallback;
+  if (typeof color === "string")
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim()) ? color.trim() : fallback;
+  try {
+    const [r, g, b] = color.toInts();
+    if (![r, g, b].every((c) => Number.isFinite(c)))
+      return fallback;
+    return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+  } catch {
+    return fallback;
+  }
+}
+function statusThemeFromOpencode(theme) {
+  const d = DEFAULT_STATUS_THEME;
+  return {
+    ok: toHexColor(theme?.success, d.ok),
+    warn: toHexColor(theme?.warning, d.warn),
+    error: toHexColor(theme?.error, d.error),
+    busy: toHexColor(theme?.info, d.busy),
+    muted: toHexColor(theme?.textMuted, d.muted),
+    track: toHexColor(theme?.backgroundElement, d.track)
+  };
+}
 export {
+  toHexColor,
+  statusThemeFromOpencode,
   TokenMeter,
   StatusProgressView,
   StatusPanel,
   StatusLine,
   Spinner,
-  ProgressBar
+  ProgressBar,
+  DEFAULT_STATUS_THEME
 };
