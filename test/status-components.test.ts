@@ -482,6 +482,28 @@ describe("shared status progress", () => {
     expect(barCells(sideBar)).toEqual(homeCells);
   });
 
+  it("renders the track in theme.track on both surfaces", () => {
+    const progress = { current: 3, total: 10 };
+    const theme = { warn: "#f5a742", track: "#f5f5f5" };
+    for (const node of [
+      StatusPanel({ statuses: [status("p", "warn", "s", progress)], theme }),
+      StatusLine({ statuses: [status("p", "warn", "s", progress)], theme }),
+    ]) {
+      const cells = barCells(findBar(resolve(node)));
+      expect(cells.slice(0, 3).every((cell) => cell.bg === "#f5a742")).toBe(true);
+      expect(cells.slice(3).every((cell) => cell.bg === "#f5f5f5")).toBe(true);
+      // light track (light theme) → dark label
+      expect(cells.slice(3).every((cell) => cell.fg === "#000000")).toBe(true);
+    }
+  });
+
+  it("uses the default track when the theme has none", () => {
+    const cells = barCells(
+      findBar(resolve(StatusPanel({ statuses: [status("p", "warn", "s", { current: 3, total: 10 })], theme: { warn: "#f5a742" } }))),
+    );
+    expect(cells.slice(3).every((cell) => cell.bg === "#1e1e1e")).toBe(true);
+  });
+
   it("uses the home tone colours for the sidebar progress and indicator", () => {
     const cases: Array<{
       state: PluginStatus["state"];

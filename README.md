@@ -189,6 +189,14 @@ const tui = (api) => {
 - `StatusLine`: sidebar variant, same format and the same shared progress
   element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
   it omits the version.
+- **Colours follow the opencode theme.** Pass
+  `theme={statusThemeFromOpencode(api.theme.current)}` to `StatusPanel` /
+  `StatusLine`, or use its fields for a bare `ProgressBar`
+  (`fillBg={t.ok} unfillBg={t.track}`). Mapping: `ok` → `success`, `warn` →
+  `warning`, `error` → `error`, `busy` → `info`, `muted` → `textMuted`,
+  `track` → `backgroundElement`. opentui `RGBA` values are converted to hex
+  (`toHexColor`). Without a theme the opencode default theme (dark) is used:
+  `#7fd88f` / `#f5a742` / `#e06c75` / `#56b6c2` / `#808080`, track `#1e1e1e`.
 - A plain array still works for static/test rendering, but it is a one-shot
   snapshot — it will not repaint.
 - `warn` / `error` statuses toast once per distinct `plugin + state + summary`. An `ok`

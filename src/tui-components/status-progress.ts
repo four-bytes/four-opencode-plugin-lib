@@ -1,6 +1,6 @@
 import { createMemo, jsx, jsxs } from "../opentui-runtime.js";
 import { ProgressBar } from "./progress-bar.js";
-import { statusColor, type StatusRowProgress, type StatusTheme } from "../status-view.js";
+import { statusColor, statusTrackColor, type StatusRowProgress, type StatusTheme } from "../status-view.js";
 import type { PluginStatusState } from "../status.js";
 
 export interface StatusProgressViewProps {
@@ -18,6 +18,7 @@ export interface StatusProgressViewProps {
 export function StatusProgressView(props: StatusProgressViewProps) {
   const label = createMemo(() => ` ${props.progress.label}`);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
+  const unfillBg = createMemo(() => statusTrackColor(props.theme));
 
   return jsxs("box", {
     flexDirection: "row",
@@ -48,6 +49,9 @@ export function StatusProgressView(props: StatusProgressViewProps) {
           },
           get fillBg() {
             return fillBg();
+          },
+          get unfillBg() {
+            return unfillBg();
           },
         }),
       ];

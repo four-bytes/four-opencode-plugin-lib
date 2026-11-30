@@ -1,3 +1,4 @@
+import { DEFAULT_STATUS_THEME } from "../status-view.js";
 import {
   For,
   createMemo,
@@ -79,8 +80,8 @@ export function ProgressBar(props: ProgressBarProps) {
   const pct = createMemo(() => (props.total > 0 ? (props.current / props.total) * 100 : 0));
   const w = createMemo(() => props.barWidth ?? 10);
   const filledCount = createMemo(() => Math.round((props.current / props.total) * w()));
-  const fillBg = createMemo(() => props.fillBg ?? "#4caf50");
-  const unfillBg = createMemo(() => props.unfillBg ?? "#2a2a2a");
+  const fillBg = createMemo(() => props.fillBg ?? DEFAULT_STATUS_THEME.ok);
+  const unfillBg = createMemo(() => props.unfillBg ?? DEFAULT_STATUS_THEME.track);
   const fillFg = createMemo(
     () => props.fillFg ?? readableTextColor(fillBg()),
   );

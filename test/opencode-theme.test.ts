@@ -1,0 +1,60 @@
+import { describe, expect, it } from "bun:test";
+import { statusThemeFromOpencode, toHexColor } from "../src/opencode-theme";
+import { DEFAULT_STATUS_THEME } from "../src/status-view";
+
+const rgba = (r: number, g: number, b: number) => ({ toInts: () => [r, g, b, 255] as [number, number, number, number] });
+
+describe("toHexColor", () => {
+  it("converts an opentui RGBA to #rrggbb", () => {
+    expect(toHexColor(rgba(127, 216, 143), "#000000")).toBe("#7fd88f");
+  });
+  it("passes hex strings through and falls back when missing or unreadable", () => {
+    expect(toHexColor("#abcdef", "#000000")).toBe("#abcdef");
+    expect(toHexColor(undefined, "#111111")).toBe("#111111");
+    expect(toHexColor({ toInts: () => { throw new Error("x"); } }, "#222222")).toBe("#222222");
+    expect(toHexColor({ toInts: () => [] }, "#333333")).toBe("#333333");
+  });
+  it("rejects non-hex strings", () => {
+    expect(toHexColor("transparent", "#444444")).toBe("#444444");
+    expect(toHexColor("#12345", "#444444")).toBe("#444444");
+  });
+  it("clamps and rounds channels", () => {
+    expect(toHexColor(rgba(300, -1, 127.6), "#000000")).toBe("#ff0080");
+  });
+});
+
+describe("statusThemeFromOpencode", () => {
+  it("maps the six opencode tokens", () => {
+    expect(
+      statusThemeFromOpencode({
+        success: rgba(1, 2, 3),
+        warning: "#040506",
+        error: rgba(7, 8, 9),
+        info: rgba(10, 11, 12),
+        textMuted: "#0d0e0f",
+        backgroundElement: rgba(16, 17, 18),
+      }),
+    ).toEqual({
+      ok: "#010203",
+      warn: "#040506",
+      error: "#070809",
+      busy: "#0a0b0c",
+      muted: "#0d0e0f",
+      track: "#101112",
+    });
+  });
+  it("falls back per token to the opencode default theme", () => {
+    expect(statusThemeFromOpencode(undefined)).toEqual(DEFAULT_STATUS_THEME);
+    expect(statusThemeFromOpencode({ error: "#ff0000" })).toEqual({ ...DEFAULT_STATUS_THEME, error: "#ff0000" });
+  });
+  it("defaults are the opencode default theme (dark)", () => {
+    expect(DEFAULT_STATUS_THEME).toEqual({
+      ok: "#7fd88f",
+      warn: "#f5a742",
+      error: "#e06c75",
+      busy: "#56b6c2",
+      muted: "#808080",
+      track: "#1e1e1e",
+    });
+  });
+});
