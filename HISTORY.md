@@ -2,6 +2,36 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.15.0] - 2026-12-02
+
+### Fixed
+- `statusThemeFromOpencode` resolves the V2 nested theme tokens (#88).
+  0.14.0 already resolved the flat tokens and `hue.accent[500]` (covered by
+  `test/usage-meter.test.ts`), but not the nested `text.muted`,
+  `text.feedback.*.base` and `border.base` tokens, and it had no flat → nested
+  precedence. Each field now resolves flat V1 token → nested V2 token → default:
+  `success` → `text.feedback.success.base` (same for `warning` / `error` /
+  `info`), `textMuted` → `text.muted`, `backgroundElement` → `border.base`,
+  accent `accent` → `primary` → `hue.accent[500]` → default. Resolution lives in
+  one `firstHex()` helper that converts each candidate via `hexOf()` and takes
+  the first one that actually converts, so a token that exists but is unusable
+  (`"transparent"`, `""`, an RGBA whose `toInts()` throws) yields to the next
+  candidate instead of masking it.
+
+### Changed
+- `OpencodeThemeColors` gains the optional V2 nested shape (`text.base`,
+  `text.muted`, `text.feedback.*.base`, `border.base`, `hue.accent`) — additive
+  only, all V1 flat fields unchanged. `api.theme.current` (V1) and
+  `context.theme` (V2) can both be passed as-is.
+
+### Tests
+- `test/opencode-theme.test.ts`: nested V2 resolution for all seven fields, a
+  flat-over-nested conflict case for every field, unusable earlier candidates
+  (`"transparent"`, `""`, throwing and non-finite RGBA) in the accent and status
+  chains, per-field fallback that keeps valid siblings, `hue.accent` with
+  numeric and string `500`, empty / `null` input and a non-hex nested token
+  falling back per field.
+
 ## [0.14.0] - 2026-12-02
 
 ### Added

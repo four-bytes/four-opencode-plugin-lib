@@ -679,30 +679,44 @@ function UsageMeter(props) {
 }
 // src/opencode-theme.ts
 var hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
-function toHexColor(color, fallback) {
+function hexOf(color) {
   if (!color)
-    return fallback;
-  if (typeof color === "string")
-    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color.trim()) ? color.trim() : fallback;
+    return;
+  if (typeof color === "string") {
+    const value = color.trim();
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : undefined;
+  }
   try {
     const [r, g, b] = color.toInts();
     if (![r, g, b].every((c) => Number.isFinite(c)))
-      return fallback;
+      return;
     return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
   } catch {
-    return fallback;
+    return;
   }
+}
+function toHexColor(color, fallback) {
+  return hexOf(color) ?? fallback;
+}
+function firstHex(fallback, ...candidates) {
+  for (const candidate of candidates) {
+    const hex = hexOf(candidate);
+    if (hex !== undefined)
+      return hex;
+  }
+  return fallback;
 }
 function statusThemeFromOpencode(theme) {
   const d = DEFAULT_STATUS_THEME;
+  const feedback = theme?.text?.feedback;
   return {
-    ok: toHexColor(theme?.success, d.ok),
-    warn: toHexColor(theme?.warning, d.warn),
-    error: toHexColor(theme?.error, d.error),
-    busy: toHexColor(theme?.info, d.busy),
-    muted: toHexColor(theme?.textMuted, d.muted),
-    track: toHexColor(theme?.backgroundElement, d.track),
-    accent: toHexColor(theme?.accent, toHexColor(theme?.primary, toHexColor(theme?.hue?.accent?.[500], d.accent)))
+    ok: firstHex(d.ok, theme?.success, feedback?.success?.base),
+    warn: firstHex(d.warn, theme?.warning, feedback?.warning?.base),
+    error: firstHex(d.error, theme?.error, feedback?.error?.base),
+    busy: firstHex(d.busy, theme?.info, feedback?.info?.base),
+    muted: firstHex(d.muted, theme?.textMuted, theme?.text?.muted),
+    track: firstHex(d.track, theme?.backgroundElement, theme?.border?.base),
+    accent: firstHex(d.accent, theme?.accent, theme?.primary, theme?.hue?.accent?.[500], theme?.hue?.accent?.["500"])
   };
 }
 export {
