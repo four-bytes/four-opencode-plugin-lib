@@ -391,7 +391,7 @@ describe("UsageMeter", () => {
     expect(host.output()).toContain("5h ");
     expect(host.output()).toContain("    30    ");
 
-    // Same row count, every field of the row changed.
+    // Same row count; the row's `percent` and `trailing` changed.
     setItems([mt("5h", 95, { trailing: "resets in 2h 10m" })]);
 
     expect(host.output()).toContain("5h ");
