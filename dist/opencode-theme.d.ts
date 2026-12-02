@@ -14,16 +14,30 @@ export interface OpencodeThemeColors {
     info?: OpencodeColor;
     textMuted?: OpencodeColor;
     backgroundElement?: OpencodeColor;
-    /** V1 (`api.theme.current`): explicit accent colour. */
+    /** V1: explicit accent colour. */
     accent?: OpencodeColor;
     /** V1: older themes only carry `primary`; used as the accent fallback. */
     primary?: OpencodeColor;
+    text?: {
+        /** V2: base text colour. */
+        base?: OpencodeColor;
+        /** V2: muted text — the `muted` status colour. */
+        muted?: OpencodeColor;
+        /** V2: semantic feedback colours, e.g. `text.feedback.success.base`. */
+        feedback?: Readonly<Partial<Record<"success" | "warning" | "error" | "info", {
+            base?: OpencodeColor;
+        }>>>;
+    };
+    /** V2: base border colour — the `track` colour. */
+    border?: {
+        base?: OpencodeColor;
+    };
     /**
-     * V2 (`context.theme`): hue scales, e.g. `context.theme.hue.accent[500]`.
+     * V2: hue scales, e.g. `context.theme.hue.accent[500]`.
      * The 500 step is the accent fallback when there is no flat accent colour.
      */
     hue?: {
-        accent?: Record<string | number, OpencodeColor>;
+        accent?: Readonly<Record<string | number, OpencodeColor>>;
     };
 }
 /**
@@ -36,9 +50,11 @@ export declare function toHexColor(color: OpencodeColor | undefined | null, fall
  * Maps the active host theme onto the status colours:
  * ok → success, warn → warning, error → error, busy → info,
  * muted → textMuted, track → backgroundElement,
- * accent: opencode `accent` → `primary` → `hue.accent[500]` → default — one
- * chain for both hosts (V1 `api.theme.current`, V2 `context.theme`).
- * Each missing token falls back to the opencode default theme (dark).
+ * accent: opencode `accent` → `primary` → `hue.accent[500]` → default.
+ *
+ * Each field resolves flat V1 token → nested V2 token → opencode default theme
+ * (dark), so both hosts can be passed as-is: V1 `api.theme.current` and V2
+ * `context.theme` share one chain.
  *
  * ```tsx
  * // V1

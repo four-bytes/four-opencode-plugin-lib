@@ -695,14 +695,16 @@ function toHexColor(color, fallback) {
 }
 function statusThemeFromOpencode(theme) {
   const d = DEFAULT_STATUS_THEME;
+  const pick = (...candidates) => candidates.find((c) => c != null);
+  const feedback = theme?.text?.feedback;
   return {
-    ok: toHexColor(theme?.success, d.ok),
-    warn: toHexColor(theme?.warning, d.warn),
-    error: toHexColor(theme?.error, d.error),
-    busy: toHexColor(theme?.info, d.busy),
-    muted: toHexColor(theme?.textMuted, d.muted),
-    track: toHexColor(theme?.backgroundElement, d.track),
-    accent: toHexColor(theme?.accent, toHexColor(theme?.primary, toHexColor(theme?.hue?.accent?.[500], d.accent)))
+    ok: toHexColor(pick(theme?.success, feedback?.success?.base), d.ok),
+    warn: toHexColor(pick(theme?.warning, feedback?.warning?.base), d.warn),
+    error: toHexColor(pick(theme?.error, feedback?.error?.base), d.error),
+    busy: toHexColor(pick(theme?.info, feedback?.info?.base), d.busy),
+    muted: toHexColor(pick(theme?.textMuted, theme?.text?.muted), d.muted),
+    track: toHexColor(pick(theme?.backgroundElement, theme?.border?.base), d.track),
+    accent: toHexColor(pick(theme?.accent, theme?.primary, theme?.hue?.accent?.[500], theme?.hue?.accent?.["500"]), d.accent)
   };
 }
 export {

@@ -194,7 +194,11 @@ const tui = (api) => {
   `StatusLine`, or use its fields for a bare `ProgressBar`
   (`fillBg={t.ok} unfillBg={t.track}`). Mapping: `ok` → `success`, `warn` →
   `warning`, `error` → `error`, `busy` → `info`, `muted` → `textMuted`,
-  `track` → `backgroundElement`. opentui `RGBA` values are converted to hex
+  `track` → `backgroundElement`.
+  Both host shapes can be passed unchanged: V1 `api.theme.current` (flat
+  tokens) and V2 `context.theme` (`text.feedback.*.base`, `text.muted`,
+  `border.base`, `hue.accent[500]`) — a flat token wins over its nested
+  counterpart, per field. opentui `RGBA` values are converted to hex
   (`toHexColor`). Without a theme the opencode default theme (dark) is used:
   `#7fd88f` / `#f5a742` / `#e06c75` / `#56b6c2` / `#808080`, track `#1e1e1e`.
 - A plain array still works for static/test rendering, but it is a one-shot

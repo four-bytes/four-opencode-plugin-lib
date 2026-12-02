@@ -2,6 +2,31 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.15.0] - 2026-12-02
+
+### Fixed
+- `statusThemeFromOpencode` resolves the V2 nested theme tokens (#88).
+  `context.theme` (`@opencode/theme` `ResolvedThemeTokens`) was previously
+  accepted by the type but silently ignored, so a V2 consumer got the opencode
+  default colours while the active theme was applied in the rest of the host.
+  Each field now resolves flat V1 token → nested V2 token → default:
+  `success` → `text.feedback.success.base` (same for `warning` / `error` /
+  `info`), `textMuted` → `text.muted`, `backgroundElement` → `border.base`,
+  accent `accent` → `primary` → `hue.accent[500]` → default. Precedence lives in
+  one `pick()` helper, and every candidate still goes through `toHexColor`.
+
+### Changed
+- `OpencodeThemeColors` gains the optional V2 nested shape (`text.base`,
+  `text.muted`, `text.feedback.*.base`, `border.base`, `hue.accent`) — additive
+  only, all V1 flat fields unchanged. `api.theme.current` (V1) and
+  `context.theme` (V2) can both be passed as-is.
+
+### Tests
+- `test/opencode-theme.test.ts`: nested V2 resolution for all seven fields,
+  flat-over-nested precedence, `hue.accent` with numeric and string `500`, empty
+  / `null` input, RGBA conversion for `ok` / `track` / `accent`, and a non-hex
+  nested token falling back per field.
+
 ## [0.14.0] - 2026-12-02
 
 ### Added

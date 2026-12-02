@@ -59,4 +59,83 @@ describe("statusThemeFromOpencode", () => {
       accent: "#8caaee",
     });
   });
+
+  it("resolves every field from nested V2 tokens", () => {
+    expect(
+      statusThemeFromOpencode({
+        text: {
+          muted: "#0d0e0f",
+          feedback: {
+            success: { base: rgba(1, 2, 3) },
+            warning: { base: "#040506" },
+            error: { base: rgba(7, 8, 9) },
+            info: { base: rgba(10, 11, 12) },
+          },
+        },
+        border: { base: rgba(16, 17, 18) },
+        hue: { accent: { 500: rgba(140, 170, 238) } },
+      }),
+    ).toEqual({
+      ok: "#010203",
+      warn: "#040506",
+      error: "#070809",
+      busy: "#0a0b0c",
+      muted: "#0d0e0f",
+      track: "#101112",
+      accent: "#8caaee",
+    });
+  });
+
+  it("prefers flat V1 tokens over nested V2 tokens for the same field", () => {
+    expect(
+      statusThemeFromOpencode({
+        success: "#ffffff",
+        textMuted: "#a1a1a1",
+        text: {
+          muted: "#0d0e0f",
+          feedback: { success: { base: "#010101" }, warning: { base: "#020202" } },
+        },
+        border: { base: "#030303" },
+      }),
+    ).toEqual({
+      ...DEFAULT_STATUS_THEME,
+      ok: "#ffffff",
+      warn: "#020202",
+      muted: "#a1a1a1",
+      track: "#030303",
+    });
+  });
+
+  it("accepts the accent 500 step as both a numeric and a string key", () => {
+    const expected = { ...DEFAULT_STATUS_THEME, accent: "#010203" };
+    expect(statusThemeFromOpencode({ hue: { accent: { 500: rgba(1, 2, 3) } } })).toEqual(expected);
+    expect(statusThemeFromOpencode({ hue: { accent: { "500": rgba(1, 2, 3) } } })).toEqual(expected);
+  });
+
+  it("falls back to the default theme for empty or missing input", () => {
+    expect(statusThemeFromOpencode({})).toEqual(DEFAULT_STATUS_THEME);
+    expect(statusThemeFromOpencode(null)).toEqual(DEFAULT_STATUS_THEME);
+    expect(statusThemeFromOpencode({ text: {}, border: {}, hue: { accent: {} } })).toEqual(
+      DEFAULT_STATUS_THEME,
+    );
+  });
+
+  it("converts RGBA-like nested tokens to #rrggbb", () => {
+    const resolved = statusThemeFromOpencode({
+      text: { feedback: { success: { base: rgba(127, 216, 143) } } },
+      border: { base: rgba(30, 30, 30) },
+      hue: { accent: { 500: rgba(140, 170, 238) } },
+    });
+    expect(resolved.ok).toBe("#7fd88f");
+    expect(resolved.track).toBe("#1e1e1e");
+    expect(resolved.accent).toBe("#8caaee");
+  });
+
+  it("falls back per field when a nested token is not a hex string", () => {
+    expect(
+      statusThemeFromOpencode({
+        text: { muted: "transparent", feedback: { error: { base: "currentColor" } } },
+      }),
+    ).toEqual(DEFAULT_STATUS_THEME);
+  });
 });
