@@ -41,6 +41,7 @@ describe("statusThemeFromOpencode", () => {
       busy: "#0a0b0c",
       muted: "#0d0e0f",
       track: "#101112",
+      accent: "#8caaee",
     });
   });
   it("falls back per token to the opencode default theme", () => {
@@ -55,6 +56,7 @@ describe("statusThemeFromOpencode", () => {
       busy: "#56b6c2",
       muted: "#808080",
       track: "#1e1e1e",
+      accent: "#8caaee",
     });
   });
 });

@@ -2,6 +2,44 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.14.0] - 2026-12-02
+
+### Added
+- **V2 dual build.** `./tui-components-v2` ships the same components bound to
+  the V2 host runtime (plain `solid-js` + `@opentui/solid`) instead of the V1
+  `opentui:runtime-module:*` virtual ids (#86). `src/opentui-runtime-v2.ts` is
+  the V2 counterpart of `opentui-runtime.ts`; the V2 build rewrites the
+  components' single runtime indirection with a Bun `onResolve` plugin, so no
+  source knows which host it runs on. `bun run build` fails if a V2 bundle
+  references a V1 virtual id, and still fails if a V1 bundle loses one.
+- `UsageMeter`, `MeterRow`, `PercentBar`: a titled usage panel with one row per
+  meter (label, bar, optional trailing text) and an empty state. All slot-safe
+  (no `onMount`, no signal writes, getter props only).
+- `src/usage-view.ts` (pure): `readMeterItems`, `clampPercent`,
+  `formatPercent` (`99.6` → `99`; an unused meter never reads `100`),
+  `percentTone` (80 warn / 100 error, `extraUsage` downgrades to warn) and
+  `meterColor`, plus the `MeterItem` / `MeterTone` / `MeterSource` types.
+- `StatusTheme.accent` (default `#8caaee`) and the heading colour for
+  `UsageMeter`. `statusThemeFromOpencode` resolves it as `accent` → `primary` →
+  `hue.accent[500]` → default, covering V1 `api.theme.current` and V2
+  `context.theme`.
+
+### Changed
+- `Spinner` and `TokenMeter` import their primitives through
+  `opentui-runtime.ts` instead of the virtual ids directly, so the V2 bundle is
+  free of V1 ids; `opentui-runtime.ts` / `opentui-runtime-v2.ts` also re-export
+  `Fragment`. No behaviour change.
+- `ProgressBar` exports its `centerText` helper for the new `PercentBar`.
+- Peers widened: `@opentui/core >=0.4.1`, `@opentui/solid >=0.4.5`,
+  `solid-js >=1.9.0` (still optional).
+
+### Tests
+- `test/usage-meter.test.ts`: clamp/format/tone/read helpers, row and empty
+  state rendering, `trailing` present/absent, `PercentBar` fill counts for
+  0/50/100 and label centring, per-cell readable label colour, one-mount slot
+  repaint, and the accent resolution order (`accent`, `primary`,
+  `hue.accent[500]`, default).
+
 ## [0.13.0] - 2026-11-30
 
 ### Changed

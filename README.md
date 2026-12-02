@@ -203,6 +203,70 @@ const tui = (api) => {
   status (or `clearStatus`) forgets them, so a later failure with the same summary
   toasts again; `ok` / `busy` never toast.
 
+### TUI V2: `./tui-components-v2`
+
+The same components ship twice, because the two hosts expose their runtime
+differently:
+
+| Entry | Runtime imports | Host |
+| --- | --- | --- |
+| `./tui-components` (V1) | `opentui:runtime-module:*` virtual ids | V1 `api.theme.current`, `api.slots.register` |
+| `./tui-components-v2` (V2) | plain `solid-js` + `@opentui/solid` | V2 `context.theme`, `context.ui.slot` |
+
+Pick the subpath that matches your host — never mix them: the V1 bundle must
+keep the single host Solid runtime (a second `solid-js` freezes the panel), and
+the V2 bundle must not reference the V1 virtual ids. `bun run build` guards
+both. Both subpaths share the same type declarations.
+
+`UsageMeter` renders a titled meter panel: an optional bold accent title, an
+optional status on the right, one `MeterRow` per item and an empty state.
+
+```tsx
+import {
+  UsageMeter,
+  statusThemeFromOpencode,
+} from "@four-bytes/opencode-plugin-lib/tui-components-v2";
+import type { MeterItem } from "@four-bytes/opencode-plugin-lib/tui-components-v2";
+
+// `items` is an accessor: changes update the mounted meter instead of
+// remounting it. Keep the item objects stable (e.g. from a memo) so `For`
+// reuses individual rows instead of remounting them.
+const Usage = (props: { context: any; items: () => readonly MeterItem[] }) => (
+  <UsageMeter
+    title="Go usage"
+    items={props.items}
+    theme={statusThemeFromOpencode(props.context.theme)}
+    status="extra usage"
+    statusTone="warn"
+  />
+);
+
+export const tui = (context: any) => {
+  // `usageRows` is your accessor, e.g. () => meterRows(usage) — not a snapshot.
+  context.ui.slot({
+    append: "sidebar.content",
+    render: () => <Usage context={context} items={usageRows} />,
+  });
+};
+```
+
+- `UsageMeter` props: `items` (array or accessor), `title`, `status`,
+  `statusTone` (`"muted"` default, or `"ok"` / `"warn"` / `"error"`),
+  `theme`, `barWidth`, `labelWidth`, `width`, `emptyText`.
+- `MeterRow` is one row — label, bar, optional `trailing` text (e.g. the reset
+  time). Use it when you need a different layout than `UsageMeter`.
+  `PercentBar` is the bare bar (`percent`, `barWidth`, `tone`, `showLabel`), a
+  fixed-width analogue of `ProgressBar` for "used percent" rather than
+  `current/total`.
+- `usage-view.ts` is the pure model behind them:
+  `clampPercent`, `formatPercent` (never `100` for an unused meter),
+  `percentTone`, `meterColor`, `readMeterItems`, plus the `MeterItem` /
+  `MeterTone` / `MeterSource` types.
+- `StatusTheme.accent` (default `#8caaee`) is the heading colour.
+  `statusThemeFromOpencode` resolves it as `accent` → `primary` →
+  `hue.accent[500]` → default, which covers V1 `api.theme.current` and V2
+  `context.theme`.
+
 ## License
 
 Apache-2.0

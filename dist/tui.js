@@ -267,7 +267,8 @@ import {
 } from "opentui:runtime-module:solid-js";
 import {
   jsx,
-  jsxs
+  jsxs,
+  Fragment
 } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
 
 // src/tui-hooks.ts
@@ -948,12 +949,12 @@ function startStatusSubscription(onPayload, options) {
 var SHARED_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/shared-slot-status-bridges");
 function sharedRegistry() {
   const globalStore = globalThis;
-  let registry2 = globalStore[SHARED_KEY];
-  if (!registry2) {
-    registry2 = new Map;
-    globalStore[SHARED_KEY] = registry2;
+  let registry = globalStore[SHARED_KEY];
+  if (!registry) {
+    registry = new Map;
+    globalStore[SHARED_KEY] = registry;
   }
-  return registry2;
+  return registry;
 }
 function sharedKey(options) {
   if (options?.allPlugins)
@@ -963,9 +964,9 @@ function sharedKey(options) {
   return "none";
 }
 function createSharedSlotStatusBridge(renderer, options) {
-  const registry2 = sharedRegistry();
+  const registry = sharedRegistry();
   const key = sharedKey(options);
-  const existing = registry2.get(key);
+  const existing = registry.get(key);
   if (existing) {
     existing.addRenderer(renderer);
     return existing;
@@ -1000,10 +1001,10 @@ function createSharedSlotStatusBridge(renderer, options) {
     dispose() {
       stopSubscription();
       repaint.stop();
-      registry2.delete(key);
+      registry.delete(key);
     }
   };
-  registry2.set(key, shared);
+  registry.set(key, shared);
   return shared;
 }
 function useSlotStatusBridge(renderer, options) {
@@ -1015,15 +1016,15 @@ function useProjectBus(service, directory, channel, onMessage) {
   useServiceBus(service, () => projectId, channel, onMessage);
 }
 export {
-  useSlotStatusBridge,
-  useServiceBus,
-  useProjectBus,
-  usePluginStatuses,
-  startStatusSubscription,
-  deriveProjectId,
-  createStatusController,
-  createSlotStatusBridge,
-  createSharedSlotStatusBridge,
+  BusTui,
   MemoryBusTui,
-  BusTui
+  createSharedSlotStatusBridge,
+  createSlotStatusBridge,
+  createStatusController,
+  deriveProjectId,
+  startStatusSubscription,
+  usePluginStatuses,
+  useProjectBus,
+  useServiceBus,
+  useSlotStatusBridge
 };

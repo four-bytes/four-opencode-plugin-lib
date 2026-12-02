@@ -41,13 +41,17 @@ export interface StatusTheme {
   muted?: string;
   /** Unfilled part of the progress bar. */
   track?: string;
+  /** Highlight colour for headings (e.g. a meter title). */
+  accent?: string;
 }
 
 /**
  * The opencode default theme ("opencode", dark) — used when a consumer passes
- * no theme. Pass `statusThemeFromOpencode(api.theme.current)` to follow the
- * active theme instead. Token mapping: ok → success, warn → warning,
- * error → error, busy → info, muted → textMuted, track → backgroundElement.
+ * no theme. Pass `statusThemeFromOpencode(...)` to follow the active theme
+ * instead (V1 `api.theme.current`, V2 `context.theme`). Token mapping:
+ * ok → success, warn → warning, error → error, busy → info, muted → textMuted,
+ * track → backgroundElement, accent: opencode `accent` → `primary` →
+ * `hue.accent[500]` → default — one chain for both hosts.
  */
 export const DEFAULT_STATUS_THEME: Required<StatusTheme> = {
   ok: "#7fd88f",
@@ -56,6 +60,7 @@ export const DEFAULT_STATUS_THEME: Required<StatusTheme> = {
   busy: "#56b6c2",
   muted: "#808080",
   track: "#1e1e1e",
+  accent: "#8caaee",
 };
 
 export function statusColor(

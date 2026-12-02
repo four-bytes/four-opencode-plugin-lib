@@ -18,7 +18,8 @@ var DEFAULT_STATUS_THEME = {
   error: "#e06c75",
   busy: "#56b6c2",
   muted: "#808080",
-  track: "#1e1e1e"
+  track: "#1e1e1e",
+  accent: "#8caaee"
 };
 function statusColor(state, theme) {
   return theme?.[state] ?? DEFAULT_STATUS_THEME[state];
@@ -112,7 +113,8 @@ import {
 } from "opentui:runtime-module:solid-js";
 import {
   jsx,
-  jsxs
+  jsxs,
+  Fragment
 } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
 
 // src/tui-components/progress-bar.ts
@@ -215,19 +217,18 @@ function ProgressBar(props) {
   });
 }
 // src/tui-components/token-meter.ts
-import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
 function TokenMeter(props) {
-  return jsx2(Fragment, {
+  return jsx(Fragment, {
     get children() {
       return [
-        jsxs2("text", {
+        jsxs("text", {
           get children() {
-            return [jsx2("b", { get children() {
+            return [jsx("b", { get children() {
               return "Tokens \uD83D\uDCCA";
             } })];
           }
         }),
-        jsx2(ProgressBar, {
+        jsx(ProgressBar, {
           get current() {
             return props.tokens;
           },
@@ -240,17 +241,15 @@ function TokenMeter(props) {
   });
 }
 // src/tui-components/spinner.ts
-import { createSignal as createSignal2, onMount as onMount2, onCleanup as onCleanup2 } from "opentui:runtime-module:solid-js";
-import { jsx as jsx3 } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
 var FRAMES = ["\u280B", "\u2819", "\u2839", "\u2838", "\u283C", "\u2834", "\u2826", "\u2827", "\u2807", "\u280F"];
 var DEFAULT_INTERVAL = 80;
 function Spinner(props) {
-  const [frame, setFrame] = createSignal2(0);
-  onMount2(() => {
+  const [frame, setFrame] = createSignal(0);
+  onMount(() => {
     const timer = setInterval(() => setFrame((f) => (f + 1) % FRAMES.length), props.interval ?? DEFAULT_INTERVAL);
-    onCleanup2(() => clearInterval(timer));
+    onCleanup(() => clearInterval(timer));
   });
-  return jsx3("text", {
+  return jsx("text", {
     get fg() {
       return props.fg;
     },
@@ -457,6 +456,227 @@ function StatusLine(props) {
     }
   });
 }
+// src/usage-view.ts
+function readMeterItems(source) {
+  return typeof source === "function" ? source() : source;
+}
+function clampPercent(p) {
+  if (!Number.isFinite(p))
+    return 0;
+  return Math.max(0, Math.min(100, p));
+}
+function formatPercent(p) {
+  const clamped = clampPercent(p);
+  const rounded = Math.round(clamped);
+  return String(rounded === 100 && clamped < 100 ? 99 : rounded);
+}
+function percentTone(percent, opts) {
+  const value = clampPercent(percent);
+  const warnAt = opts?.warnAt ?? 80;
+  const criticalAt = opts?.criticalAt ?? 100;
+  if (value >= criticalAt)
+    return opts?.extraUsage ? "warn" : "error";
+  if (value >= warnAt)
+    return "warn";
+  return "ok";
+}
+function meterColor(tone, theme) {
+  return statusColor(tone, theme);
+}
+
+// src/tui-components/percent-bar.ts
+function PercentBar(props) {
+  const barWidth = () => props.barWidth ?? 10;
+  const percent = () => clampPercent(props.percent);
+  const filled = () => {
+    const value = percent();
+    const cells = Math.round(value / 100 * barWidth());
+    return value >= 100 ? barWidth() : Math.min(cells, barWidth() - 1);
+  };
+  const fillBg = () => meterColor(props.tone ?? percentTone(percent()), props.theme);
+  const trackBg = () => statusTrackColor(props.theme);
+  const fillFg = () => readableTextColor(fillBg());
+  const trackFg = () => readableTextColor(trackBg());
+  const label = () => props.showLabel === false ? "" : formatPercent(percent());
+  const cells = () => Array.from(centerText(label(), barWidth()));
+  return jsx("box", {
+    flexDirection: "row",
+    get width() {
+      return props.width ?? "auto";
+    },
+    get children() {
+      return jsx(For, {
+        get each() {
+          return cells();
+        },
+        get children() {
+          return (char, i) => jsx("box", {
+            get backgroundColor() {
+              return i() < filled() ? fillBg() : trackBg();
+            },
+            get children() {
+              return [
+                jsx("text", {
+                  get fg() {
+                    return i() < filled() ? fillFg() : trackFg();
+                  },
+                  get children() {
+                    return char;
+                  }
+                })
+              ];
+            }
+          });
+        }
+      });
+    }
+  });
+}
+// src/tui-components/meter-row.ts
+function MeterRow(props) {
+  return jsxs("box", {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    get children() {
+      return [
+        jsxs("box", {
+          flexDirection: "row",
+          get children() {
+            return [
+              jsx("text", {
+                get children() {
+                  return props.item.label.padEnd(props.labelWidth ?? 3);
+                }
+              }),
+              jsx(PercentBar, {
+                get percent() {
+                  return props.item.percent;
+                },
+                get barWidth() {
+                  return props.barWidth ?? 10;
+                },
+                get tone() {
+                  return props.item.tone;
+                },
+                get theme() {
+                  return props.theme;
+                },
+                get showLabel() {
+                  return props.showPercent;
+                }
+              })
+            ];
+          }
+        }),
+        jsx(Show, {
+          get when() {
+            return props.item.trailing;
+          },
+          get children() {
+            return jsx("text", {
+              get fg() {
+                return statusMutedColor(props.theme);
+              },
+              get children() {
+                return props.item.trailing;
+              }
+            });
+          }
+        })
+      ];
+    }
+  });
+}
+// src/tui-components/usage-meter.ts
+function UsageMeter(props) {
+  const rows = createMemo(() => readMeterItems(props.items));
+  const accent = () => props.theme?.accent ?? DEFAULT_STATUS_THEME.accent;
+  const statusColor = () => !props.statusTone || props.statusTone === "muted" ? statusMutedColor(props.theme) : meterColor(props.statusTone, props.theme);
+  return jsxs("box", {
+    flexDirection: "column",
+    get width() {
+      return props.width ?? "100%";
+    },
+    get children() {
+      const children = [];
+      children.push(jsx(Show, {
+        get when() {
+          return props.title || props.status;
+        },
+        get children() {
+          return jsxs("box", {
+            flexDirection: "row",
+            justifyContent: "space-between",
+            get children() {
+              const header = [];
+              if (props.title) {
+                header.push(jsx("text", {
+                  get fg() {
+                    return accent();
+                  },
+                  get children() {
+                    return jsx("b", {
+                      get children() {
+                        return props.title;
+                      }
+                    });
+                  }
+                }));
+              }
+              if (props.status) {
+                header.push(jsx("text", {
+                  get fg() {
+                    return statusColor();
+                  },
+                  get children() {
+                    return props.status;
+                  }
+                }));
+              }
+              return header;
+            }
+          });
+        }
+      }));
+      children.push(jsx(Show, {
+        get when() {
+          return rows().length === 0;
+        },
+        get children() {
+          return jsx("text", {
+            get fg() {
+              return statusMutedColor(props.theme);
+            },
+            get children() {
+              return props.emptyText ?? "no data";
+            }
+          });
+        }
+      }), jsx(For, {
+        get each() {
+          return rows();
+        },
+        get children() {
+          return (item) => jsx(MeterRow, {
+            get item() {
+              return item;
+            },
+            get barWidth() {
+              return props.barWidth;
+            },
+            get labelWidth() {
+              return props.labelWidth;
+            },
+            get theme() {
+              return props.theme;
+            }
+          });
+        }
+      }));
+      return children;
+    }
+  });
+}
 // src/opencode-theme.ts
 var hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 function toHexColor(color, fallback) {
@@ -481,17 +701,26 @@ function statusThemeFromOpencode(theme) {
     error: toHexColor(theme?.error, d.error),
     busy: toHexColor(theme?.info, d.busy),
     muted: toHexColor(theme?.textMuted, d.muted),
-    track: toHexColor(theme?.backgroundElement, d.track)
+    track: toHexColor(theme?.backgroundElement, d.track),
+    accent: toHexColor(theme?.accent, toHexColor(theme?.primary, toHexColor(theme?.hue?.accent?.[500], d.accent)))
   };
 }
 export {
-  toHexColor,
-  statusThemeFromOpencode,
-  TokenMeter,
-  StatusProgressView,
-  StatusPanel,
-  StatusLine,
-  Spinner,
+  DEFAULT_STATUS_THEME,
+  MeterRow,
+  PercentBar,
   ProgressBar,
-  DEFAULT_STATUS_THEME
+  Spinner,
+  StatusLine,
+  StatusPanel,
+  StatusProgressView,
+  TokenMeter,
+  UsageMeter,
+  clampPercent,
+  formatPercent,
+  meterColor,
+  percentTone,
+  readMeterItems,
+  statusThemeFromOpencode,
+  toHexColor
 };
