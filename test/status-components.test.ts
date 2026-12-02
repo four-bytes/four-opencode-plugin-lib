@@ -160,6 +160,32 @@ function findTextFg(node: unknown): string | undefined {
   return fg;
 }
 
+/** Every node of `type` in the resolved tree, `Show`/`For` expanded. */
+function findAll(node: unknown, type: unknown): any[] {
+  const found: any[] = [];
+  const visit = (current: unknown): void => {
+    if (current === null || current === undefined || typeof current !== "object") {
+      return;
+    }
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    const { type: nodeType, props } = current as { type: unknown; props: any };
+    if (nodeType === type) found.push(current);
+    // Expand wrapper components (`For` / `Show`) and component instances so
+    // their children stay visible.
+    if (typeof nodeType === "function") {
+      visit(nodeType(props));
+      return;
+    }
+    const children = props?.children;
+    visit(typeof children === "function" ? children() : children);
+  };
+  visit(node);
+  return found;
+}
+
 function findBar(node: unknown): any | undefined {
   let found: any;
   const visit = (current: unknown): void => {
@@ -326,6 +352,36 @@ describe("StatusPanel", () => {
     );
     expect(out).toContain("Plugins");
     expect(out).toContain("nothing");
+  });
+
+  it("omits the empty-state node for emptyText: ''", () => {
+    // #91: an empty `<text>` crashes the host renderer ("no renderer found").
+    const rendered = resolve(StatusPanel({ statuses: [], emptyText: "" }));
+
+    expect(findAll(rendered, "text")).toHaveLength(0);
+    expect(text(rendered)).toBe("");
+  });
+
+  it("still renders the default empty state when emptyText is omitted", () => {
+    const rendered = resolve(StatusPanel({ statuses: [] }));
+
+    expect(findAll(rendered, "text")).toHaveLength(1);
+    expect(text(rendered)).toBe("No plugin status");
+  });
+
+  it("renders the rows and no empty-state node for emptyText: ''", () => {
+    const rendered = resolve(
+      StatusPanel({
+        statuses: [status("brain", "ok", "Indexed"), status("mail", "warn", "slow")],
+        emptyText: "",
+      }),
+    );
+
+    expect(text(rendered)).toContain("✓ brain: Indexed");
+    expect(text(rendered)).toContain("⚠ mail: slow");
+    expect(text(rendered)).not.toContain("No plugin status");
+    // Only the per-row text nodes remain — no empty-state `<text>`.
+    expect(findAll(rendered, "text").every((node) => text(node) !== "")).toBe(true);
   });
 
   it("mounts once in a slot and repaints in place when statuses change", () => {
@@ -609,9 +665,12 @@ describe("StatusLine", () => {
   });
 
   it("renders nothing when only ok statuses exist", () => {
-    expect(
-      text(resolve(StatusLine({ statuses: [status("okp", "ok", "fine")] }))),
-    ).toBe("");
+    const rendered = resolve(StatusLine({ statuses: [status("okp", "ok", "fine")] }));
+    // No rows, no empty state: the line must not emit a text node at all
+    // (#91). Every row template is non-empty by construction (symbol + plugin
+    // + `: ` + summary), so this is the only path to an empty text node.
+    expect(findAll(rendered, "text")).toHaveLength(0);
+    expect(text(rendered)).toBe("");
   });
 
   it("repaints in place in a slot when statuses change", () => {

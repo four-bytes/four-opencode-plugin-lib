@@ -2,6 +2,40 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.15.1] - 2026-12-02
+
+### Fixed
+- `UsageMeter` and `StatusPanel` no longer emit an empty `<text>` node for
+  `emptyText: ""` (#91). Both rendered their empty state unconditionally, so
+  an empty label produced a `<text>` with an empty string; the host renderer
+  has nothing to draw for that node, finds no renderer for it and kills the
+  whole slot bar with "no renderer found". In `UsageMeter` this hit the first
+  frame, before the first fetch resolved, which made it look transient; in
+  `StatusPanel` it hit whenever the consumer's header already carried the
+  status and it passed `""` to suppress the line. Both empty states are now
+  gated the same way — on the resolved label as well as the row count
+  (`rows().length === 0 && emptyLabel().length > 0`) — so an empty label skips
+  the node entirely instead of rendering one with an empty string. `emptyText`
+  stays optional; the defaults `"no data"` / `"No plugin status"` are
+  unchanged, and `rows()` is still read inside the `Show` getter (only the
+  cheap string is memoized), so slot safety is unaffected.
+- `StatusLine` was verified to have no empty state at all: it has no
+  `emptyText` prop, its whole subtree sits inside `Show when={rows().length >
+  0}`, and every row template is non-empty by construction (symbol from
+  `STATUS_SYMBOLS`, plus ` <plugin>: <summary>`). It needed no change and is
+  now covered by a test asserting the zero-rows path emits no `text` node.
+
+### Tests
+- `test/usage-meter.test.ts`: `emptyText: ""` with zero items resolves to a
+  tree with no `text` node at all; the omitted default still renders exactly
+  one `no data` node; `emptyText: ""` with items renders the rows and no
+  empty-state node.
+- `test/status-components.test.ts`: the same three cases for `StatusPanel`
+  (no `text` node for `emptyText: ""` and zero statuses, exactly one
+  `No plugin status` node for the omitted default, rows only for `emptyText:
+  ""` with statuses), plus a `StatusLine` assertion that a status set with no
+  visible `warn` / `error` / `busy` row resolves to no `text` node.
+
 ## [0.15.0] - 2026-12-02
 
 ### Fixed
