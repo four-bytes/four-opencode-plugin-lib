@@ -19,7 +19,7 @@ export interface ProgressBarProps {
   unfillBg?: string;
 }
 
-function centerText(s: string, width: number): string {
+export function centerText(s: string, width: number): string {
   if (s.length >= width) return s.slice(0, width);
   const left = Math.floor((width - s.length) / 2);
   return " ".repeat(left) + s + " ".repeat(Math.max(0, width - s.length - left));

@@ -10,7 +10,7 @@ import { DEFAULT_STATUS_THEME, type StatusTheme } from "./status-view.js";
  */
 export type OpencodeColor = string | { toInts(): [number, number, number, number] | number[] };
 
-/** The subset of `api.theme.current` the status components need. */
+/** The subset of the host theme the status and meter components need. */
 export interface OpencodeThemeColors {
   success?: OpencodeColor;
   warning?: OpencodeColor;
@@ -18,6 +18,15 @@ export interface OpencodeThemeColors {
   info?: OpencodeColor;
   textMuted?: OpencodeColor;
   backgroundElement?: OpencodeColor;
+  /** V1 (`api.theme.current`): explicit accent colour. */
+  accent?: OpencodeColor;
+  /** V1: older themes only carry `primary`; used as the accent fallback. */
+  primary?: OpencodeColor;
+  /**
+   * V2 (`context.theme`): hue scales, e.g. `context.theme.hue.accent[500]`.
+   * The 500 step is the accent fallback when there is no flat accent colour.
+   */
+  hue?: { accent?: Record<string | number, OpencodeColor> };
 }
 
 const hex2 = (n: number) =>
@@ -42,13 +51,18 @@ export function toHexColor(color: OpencodeColor | undefined | null, fallback: st
 }
 
 /**
- * Maps the active opencode theme onto the status colours:
+ * Maps the active host theme onto the status colours:
  * ok → success, warn → warning, error → error, busy → info,
- * muted → textMuted, track → backgroundElement.
+ * muted → textMuted, track → backgroundElement,
+ * accent → accent (V1 `api.theme.current`) → primary → `hue.accent[500]`
+ * (V2 `context.theme`).
  * Each missing token falls back to the opencode default theme (dark).
  *
  * ```tsx
+ * // V1
  * <StatusPanel statuses={statuses} theme={statusThemeFromOpencode(api.theme.current)} />
+ * // V2
+ * <UsageMeter items={rows()} theme={statusThemeFromOpencode(context.theme)} />
  * ```
  */
 export function statusThemeFromOpencode(
@@ -62,5 +76,9 @@ export function statusThemeFromOpencode(
     busy: toHexColor(theme?.info, d.busy),
     muted: toHexColor(theme?.textMuted, d.muted),
     track: toHexColor(theme?.backgroundElement, d.track),
+    accent: toHexColor(
+      theme?.accent,
+      toHexColor(theme?.primary, toHexColor(theme?.hue?.accent?.[500], d.accent)),
+    ),
   };
 }

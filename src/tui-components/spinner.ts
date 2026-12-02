@@ -1,5 +1,9 @@
-import { createSignal, onMount, onCleanup } from "opentui:runtime-module:solid-js";
-import { jsx } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
+import {
+  createSignal,
+  jsx,
+  onCleanup,
+  onMount,
+} from "../opentui-runtime.js";
 import type { RGBA } from "@opentui/core";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];

@@ -1,4 +1,4 @@
-import { Fragment, jsx, jsxs } from "opentui:runtime-module:%40opentui%2Fsolid%2Fjsx-runtime";
+import { Fragment, jsx, jsxs } from "../opentui-runtime.js";
 import { ProgressBar } from "./progress-bar.js";
 
 export interface TokenMeterProps {
