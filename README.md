@@ -212,20 +212,24 @@ const tui = (api) => {
   status (or `clearStatus`) forgets them, so a later failure with the same summary
   toasts again; `ok` / `busy` never toast.
 
-### TUI V2: `./tui-components-v2`
+### TUI components: one bundle for both hosts
 
-The same components ship twice, because the two hosts expose their runtime
-differently:
+The `./tui-components` bundle serves V1 and V2. It imports the host's
+`opentui:runtime-module:*` virtual ids, and a V2 host resolves those as well —
+measured in an isolated V2 host, where this bundle loaded, rendered, and shared
+one Solid instance with the host, even from under `node_modules`.
 
 | Entry | Runtime imports | Host |
 | --- | --- | --- |
-| `./tui-components` (V1) | `opentui:runtime-module:*` virtual ids | V1 `api.theme.current`, `api.slots.register` |
-| `./tui-components-v2` (V2) | plain `solid-js` + `@opentui/solid` | V2 `context.theme`, `context.ui.slot` |
+| `./tui-components` | `opentui:runtime-module:*` virtual ids | V1 `api.theme.current` / `api.slots.register` and V2 `context.theme` / `context.ui.slot` |
+| package root (`.`) | none | pure helpers such as `statusThemeFromOpencode` / `toHexColor` |
 
-Pick the subpath that matches your host — never mix them: the V1 bundle must
-keep the single host Solid runtime (a second `solid-js` freezes the panel), and
-the V2 bundle must not reference the V1 virtual ids. `bun run build` guards
-both. Both subpaths share the same type declarations.
+A plugin may import components from `./tui-components` and pure helpers from
+the package root. Never build a second bundle against plain `@opentui/solid`:
+such a bundle resolves a renderer from the consumer's own `node_modules`, finds
+none at runtime, and crashes the slot with `No renderer found` — that is what
+happened to `go-meter`. `bun run build` guards the shipped bundle: it must
+import `opentui:runtime-module:solid-js` and must not import plain `solid-js`.
 
 `UsageMeter` renders a titled meter panel: an optional bold accent title, an
 optional status on the right, one `MeterRow` per item and an empty state.
@@ -234,8 +238,8 @@ optional status on the right, one `MeterRow` per item and an empty state.
 import {
   UsageMeter,
   statusThemeFromOpencode,
-} from "@four-bytes/opencode-plugin-lib/tui-components-v2";
-import type { MeterItem } from "@four-bytes/opencode-plugin-lib/tui-components-v2";
+} from "@four-bytes/opencode-plugin-lib/tui-components";
+import type { MeterItem } from "@four-bytes/opencode-plugin-lib/tui-components";
 
 // `items` is an accessor: changes update the mounted meter instead of
 // remounting it. Keep the item objects stable (e.g. from a memo) so `For`

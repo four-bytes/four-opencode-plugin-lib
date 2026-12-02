@@ -2,6 +2,29 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.16.0] - 2026-12-02
+
+### Removed
+- **`./tui-components-v2` subpath.** The export is gone from `package.json`,
+  together with its build target, the `onResolve` rewrite and
+  `src/opentui-runtime-v2.ts`. One bundle now serves both hosts: the V2 host
+  resolves the `opentui:runtime-module:*` virtual ids even for code under
+  `node_modules`, so the V1 `./tui-components` bundle loads, renders and shares
+  a single Solid instance there as well (verified in an isolated V2 host).
+  The second bundle — plain `solid-js` + `@opentui/solid` — was therefore
+  unnecessary and actively unsafe: it resolved a renderer from the consumer's
+  own `node_modules`, found none, and crashed the slot with `No renderer
+  found` (this broke `go-meter`). Consumers import components from
+  `./tui-components` and pure helpers (`statusThemeFromOpencode`, `toHexColor`)
+  from the package root.
+- `src/opentui-runtime-v2.ts` and the V2 build guard. The V1 guard stays:
+  `dist/tui-components/index.js` must import `opentui:runtime-module:solid-js`
+  and must not import plain `solid-js`.
+
+### Changed
+- Removing a published subpath is breaking: `0.16.0`.
+- `README.md` documents the one-bundle rule instead of the dual build.
+
 ## [0.15.1] - 2026-12-02
 
 ### Fixed

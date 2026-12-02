@@ -1,6 +1,5 @@
 import { build } from "bun";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 
 // Clear stale artifacts (e.g. old untranspiled .jsx copies) before rebuilding
 rmSync("dist", { recursive: true, force: true });
@@ -47,6 +46,12 @@ if (!tuiResult.success) {
 // TUI process, so those stay external. Ship compiled JS plus the declarations
 // from tsc below instead of the raw TypeScript sources: consumers must never
 // type-check (or transpile) library internals.
+//
+// One bundle serves both hosts. The V2 host resolves `opentui:runtime-module:*`
+// even for code under `node_modules` (verified in an isolated V2 host: this
+// bundle loaded, rendered and shared one Solid instance), so a second bundle
+// against plain `@opentui/solid` is unnecessary — and it crashes the host with
+// "No renderer found" (go-meter). Never add one back.
 const componentsResult = await build({
   entrypoints: ["src/tui-components/index.ts"],
   outdir: "dist",
@@ -61,39 +66,6 @@ const componentsResult = await build({
 });
 if (!componentsResult.success) {
   console.error("TUI components build failed:", componentsResult.logs);
-  process.exit(1);
-}
-
-// V2 components subpath: the same sources, but bound to plain `solid-js` and
-// `@opentui/solid` because a V2 host exposes those directly. The build plugin
-// rewrites the components' single `opentui-runtime.js` indirection to
-// `opentui-runtime-v2.ts`, so no source file has to know which host it runs on.
-const componentsV2Result = await build({
-  entrypoints: ["src/tui-components/index.ts"],
-  outdir: "dist",
-  target: "bun",
-  format: "esm",
-  naming: { entry: "tui-components-v2/index.js" },
-  external: ["solid-js", "@opentui/solid", "@opentui/core"],
-  plugins: [
-    {
-      name: "v2-runtime",
-      setup(b) {
-        // Exact relative specifier only: the components import
-        // `../opentui-runtime.js`. A bare or third-party module that happens to
-        // be named `opentui-runtime.js` must not be rewritten.
-        b.onResolve({ filter: /^\.\.\/opentui-runtime\.js$/ }, (args) => {
-          // Keep the import relative to the importer, only swap the file name:
-          // the importer lives in `src/tui-components/`, the runtime in `src/`.
-          const resolved = resolve(dirname(args.importer), args.path);
-          return { path: resolved.replace(/opentui-runtime\.js$/, "opentui-runtime-v2.ts") };
-        });
-      },
-    },
-  ],
-});
-if (!componentsV2Result.success) {
-  console.error("TUI components V2 build failed:", componentsV2Result.logs);
   process.exit(1);
 }
 
@@ -123,38 +95,12 @@ if (!readFileSync("dist/tui.js", "utf8").includes(HOST_SOLID)) {
   console.error(`dist/tui.js does not import "${HOST_SOLID}".`);
   process.exit(1);
 }
-
-// V2 guard: the same sources built for a V2 host must not carry any V1 virtual
-// id (the rewrite plugin maps them to `solid-js` / `@opentui/solid` instead).
-const V2_DIR = "dist/tui-components-v2";
-const v2Bundles = readdirSync(V2_DIR)
-  .filter((name) => name.endsWith(".js"))
-  .map((name) => `${V2_DIR}/${name}`);
-const v2Offenders = v2Bundles.filter((file) =>
-  readFileSync(file, "utf8").includes("opentui:runtime-module:"),
-);
-if (v2Offenders.length > 0) {
-  console.error(
-    `V2 bundles must not reference the V1 virtual runtime ids:\n` +
-      v2Offenders.map((file) => `  - ${file}`).join("\n"),
-  );
-  process.exit(1);
-}
-// Match the emitted import statement, not any occurrence of the package name:
-// a comment or an unrelated string literal must not satisfy this guard.
-const V2_SOLID_IMPORT =
-  /(?:^|\n)\s*import\b[^;]*?\bfrom\s*["']@opentui\/solid\/jsx-runtime["']/;
-if (!V2_SOLID_IMPORT.test(readFileSync(`${V2_DIR}/index.js`, "utf8"))) {
-  console.error(
-    `${V2_DIR}/index.js does not import "@opentui/solid/jsx-runtime" — the runtime rewrite to opentui-runtime-v2.ts did not apply.`,
-  );
-  process.exit(1);
-}
-// The V1 bundle must keep the virtual ids: a silent rewrite to the V2 runtime
-// is exactly the two-runtime bug the guard above prevents.
+// The one shipped components bundle must keep the virtual ids: a rewrite to
+// plain `solid-js` / `@opentui/solid` is exactly the two-runtime bug the guards
+// above prevent.
 if (!readFileSync("dist/tui-components/index.js", "utf8").includes(HOST_SOLID)) {
   console.error(
-    `dist/tui-components/index.js no longer imports "${HOST_SOLID}" — the V2 runtime rewrite leaked into the V1 build.`,
+    `dist/tui-components/index.js does not import "${HOST_SOLID}" — it must resolve Solid through the host runtime.`,
   );
   process.exit(1);
 }
