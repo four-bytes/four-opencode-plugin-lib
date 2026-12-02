@@ -53,7 +53,9 @@ export declare function toHexColor(color: OpencodeColor | undefined | null, fall
  * accent: opencode `accent` → `primary` → `hue.accent[500]` → default.
  *
  * Each field resolves flat V1 token → nested V2 token → opencode default theme
- * (dark), so both hosts can be passed as-is: V1 `api.theme.current` and V2
+ * (dark), taking the first candidate that is actually convertible to hex — a
+ * token that exists but is unusable (e.g. `"transparent"`) does not stop the
+ * chain. So both hosts can be passed as-is: V1 `api.theme.current` and V2
  * `context.theme` share one chain.
  *
  * ```tsx
