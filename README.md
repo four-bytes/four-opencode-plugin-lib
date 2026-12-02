@@ -228,8 +228,9 @@ import {
 } from "@four-bytes/opencode-plugin-lib/tui-components-v2";
 import type { MeterItem } from "@four-bytes/opencode-plugin-lib/tui-components-v2";
 
-// `items` is an accessor: the meter reconciles its rows in place, so a tick
-// repaints the slot instead of remounting it (same rule as StatusPanel).
+// `items` is an accessor: changes update the mounted meter instead of
+// remounting it. Keep the item objects stable (e.g. from a memo) so `For`
+// reuses individual rows instead of remounting them.
 const Usage = (props: { context: any; items: () => readonly MeterItem[] }) => (
   <UsageMeter
     title="Go usage"

@@ -36,8 +36,8 @@ export declare function toHexColor(color: OpencodeColor | undefined | null, fall
  * Maps the active host theme onto the status colours:
  * ok → success, warn → warning, error → error, busy → info,
  * muted → textMuted, track → backgroundElement,
- * accent → accent (V1 `api.theme.current`) → primary → `hue.accent[500]`
- * (V2 `context.theme`).
+ * accent: opencode `accent` → `primary` → `hue.accent[500]` → default — one
+ * chain for both hosts (V1 `api.theme.current`, V2 `context.theme`).
  * Each missing token falls back to the opencode default theme (dark).
  *
  * ```tsx

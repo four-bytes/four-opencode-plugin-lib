@@ -47,10 +47,11 @@ export interface StatusTheme {
 
 /**
  * The opencode default theme ("opencode", dark) — used when a consumer passes
- * no theme. Pass `statusThemeFromOpencode(api.theme.current)` to follow the
- * active theme instead. Token mapping: ok → success, warn → warning,
- * error → error, busy → info, muted → textMuted, track → backgroundElement,
- * accent → accent (V1) / primary / hue.accent[500] (V2).
+ * no theme. Pass `statusThemeFromOpencode(...)` to follow the active theme
+ * instead (V1 `api.theme.current`, V2 `context.theme`). Token mapping:
+ * ok → success, warn → warning, error → error, busy → info, muted → textMuted,
+ * track → backgroundElement, accent: opencode `accent` → `primary` →
+ * `hue.accent[500]` → default — one chain for both hosts.
  */
 export const DEFAULT_STATUS_THEME: Required<StatusTheme> = {
   ok: "#7fd88f",

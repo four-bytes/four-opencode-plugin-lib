@@ -60,10 +60,14 @@ export function percentTone(
   percent: number,
   opts?: PercentToneOptions,
 ): MeterTone {
+  // Clamp first: `clampPercent` maps non-finite input to 0, and the tone must
+  // agree with what the bar and label show (Infinity used to read "error" on a
+  // `0%` bar).
+  const value = clampPercent(percent);
   const warnAt = opts?.warnAt ?? 80;
   const criticalAt = opts?.criticalAt ?? 100;
-  if (percent >= criticalAt) return opts?.extraUsage ? "warn" : "error";
-  if (percent >= warnAt) return "warn";
+  if (value >= criticalAt) return opts?.extraUsage ? "warn" : "error";
+  if (value >= warnAt) return "warn";
   return "ok";
 }
 

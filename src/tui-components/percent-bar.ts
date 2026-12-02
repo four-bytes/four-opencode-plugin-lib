@@ -30,7 +30,13 @@ export interface PercentBarProps {
 export function PercentBar(props: PercentBarProps) {
   const barWidth = () => props.barWidth ?? 10;
   const percent = () => clampPercent(props.percent);
-  const filled = () => Math.round((percent() / 100) * barWidth());
+  // Below 100 % the bar never fills every cell: `99.6` renders the label `99`,
+  // so the last cell must stay track-coloured. Only `percent >= 100` is full.
+  const filled = () => {
+    const value = percent();
+    const cells = Math.round((value / 100) * barWidth());
+    return value >= 100 ? barWidth() : Math.min(cells, barWidth() - 1);
+  };
   const fillBg = () => meterColor(props.tone ?? percentTone(percent()), props.theme);
   const trackBg = () => statusTrackColor(props.theme);
   const fillFg = () => readableTextColor(fillBg());

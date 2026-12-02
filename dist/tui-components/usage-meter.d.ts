@@ -19,7 +19,7 @@ export interface UsageMeterProps {
  * (`title` left, `status` right) and an empty state.
  *
  * Slot-safe: no `onMount`, no signal writes. `items` is read inside the memo
- * only — an accessor reconciles the rows in place instead of remounting the
- * panel (the `StatusPanel` reasoning).
+ * only — an accessor repaints the mounted panel instead of remounting it (the
+ * `StatusPanel` reasoning).
  */
 export declare function UsageMeter(props: UsageMeterProps): any;

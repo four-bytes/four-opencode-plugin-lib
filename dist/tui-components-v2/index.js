@@ -471,11 +471,12 @@ function formatPercent(p) {
   return String(rounded === 100 && clamped < 100 ? 99 : rounded);
 }
 function percentTone(percent, opts) {
+  const value = clampPercent(percent);
   const warnAt = opts?.warnAt ?? 80;
   const criticalAt = opts?.criticalAt ?? 100;
-  if (percent >= criticalAt)
+  if (value >= criticalAt)
     return opts?.extraUsage ? "warn" : "error";
-  if (percent >= warnAt)
+  if (value >= warnAt)
     return "warn";
   return "ok";
 }
@@ -487,7 +488,11 @@ function meterColor(tone, theme) {
 function PercentBar(props) {
   const barWidth = () => props.barWidth ?? 10;
   const percent = () => clampPercent(props.percent);
-  const filled = () => Math.round(percent() / 100 * barWidth());
+  const filled = () => {
+    const value = percent();
+    const cells = Math.round(value / 100 * barWidth());
+    return value >= 100 ? barWidth() : Math.min(cells, barWidth() - 1);
+  };
   const fillBg = () => meterColor(props.tone ?? percentTone(percent()), props.theme);
   const trackBg = () => statusTrackColor(props.theme);
   const fillFg = () => readableTextColor(fillBg());
@@ -594,40 +599,45 @@ function UsageMeter(props) {
     },
     get children() {
       const children = [];
-      if (props.title || props.status) {
-        children.push(jsxs("box", {
-          flexDirection: "row",
-          justifyContent: "space-between",
-          get children() {
-            const header = [];
-            if (props.title) {
-              header.push(jsx("text", {
-                get fg() {
-                  return accent();
-                },
-                get children() {
-                  return jsx("b", {
-                    get children() {
-                      return props.title;
-                    }
-                  });
-                }
-              }));
+      children.push(jsx(Show, {
+        get when() {
+          return props.title || props.status;
+        },
+        get children() {
+          return jsxs("box", {
+            flexDirection: "row",
+            justifyContent: "space-between",
+            get children() {
+              const header = [];
+              if (props.title) {
+                header.push(jsx("text", {
+                  get fg() {
+                    return accent();
+                  },
+                  get children() {
+                    return jsx("b", {
+                      get children() {
+                        return props.title;
+                      }
+                    });
+                  }
+                }));
+              }
+              if (props.status) {
+                header.push(jsx("text", {
+                  get fg() {
+                    return statusColor();
+                  },
+                  get children() {
+                    return props.status;
+                  }
+                }));
+              }
+              return header;
             }
-            if (props.status) {
-              header.push(jsx("text", {
-                get fg() {
-                  return statusColor();
-                },
-                get children() {
-                  return props.status;
-                }
-              }));
-            }
-            return header;
-          }
-        }));
-      }
+          });
+        }
+      }));
       children.push(jsx(Show, {
         get when() {
           return rows().length === 0;

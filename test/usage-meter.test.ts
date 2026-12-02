@@ -246,6 +246,14 @@ describe("usage-view", () => {
     expect(percentTone(95, { warnAt: 90, criticalAt: 95 })).toBe("error");
   });
 
+  it("percentTone clamps like clampPercent, so non-finite input is ok", () => {
+    // Infinity used to read "error" while the bar and label showed 0 %.
+    expect(percentTone(Number.POSITIVE_INFINITY)).toBe("ok");
+    expect(percentTone(Number.NaN)).toBe("ok");
+    expect(percentTone(Number.NEGATIVE_INFINITY)).toBe("ok");
+    expect(percentTone(-5)).toBe("ok");
+  });
+
   it("readMeterItems accepts an array and an accessor", () => {
     const items = [mt("5h", 30)];
     expect(readMeterItems(items)).toBe(items);
@@ -277,6 +285,21 @@ describe("PercentBar", () => {
         cells.filter((cell) => cell.bg === DEFAULT_STATUS_THEME.track),
       ).toHaveLength(10 - filled);
     }
+  });
+
+  it("keeps the last cell empty below 100 % but fills it at 100 %", () => {
+    // 99.6 % renders the label "99", so the bar must not look used up.
+    const almost = barCells(resolve(PercentBar({ percent: 99.6 })));
+    expect(barLabel(resolve(PercentBar({ percent: 99.6 })))).toBe("    99    ");
+    expect(almost).toHaveLength(10);
+    expect(
+      almost.filter((cell) => cell.bg === DEFAULT_STATUS_THEME.warn),
+    ).toHaveLength(9);
+    expect(almost[9]!.bg).toBe(DEFAULT_STATUS_THEME.track);
+
+    const full = barCells(resolve(PercentBar({ percent: 100 })));
+    expect(full).toHaveLength(10);
+    expect(full.every((cell) => cell.bg === DEFAULT_STATUS_THEME.error)).toBe(true);
   });
 
   it("centres the percent label across the cells", () => {
@@ -326,6 +349,44 @@ describe("UsageMeter", () => {
     expect(out).toContain("5h ");
     expect(out).toContain("wk ");
     expect(out).toContain("mo ");
+  });
+
+  it("keeps the rows when only the status text changes", () => {
+    // The header sits in its own `Show`: the outer children getter must not
+    // read `title`/`status`, or every status tick rebuilds all `MeterRow`s.
+    const [status, setStatus] = createSignal("extra usage");
+    const tree = UsageMeter({
+      items: [mt("5h", 30), mt("wk", 85)],
+      get status() {
+        return status();
+      },
+    }) as any;
+
+    let outerRuns = 0;
+    const dispose = createRoot((disposeRoot) => {
+      createRenderEffect(() => {
+        outerRuns += 1;
+        // Read the outer children getter in a tracked scope.
+        tree.props.children;
+      });
+      return disposeRoot;
+    });
+
+    expect(outerRuns).toBe(1);
+    const rowsBefore = findAll(tree, MeterRow).length;
+    expect(rowsBefore).toBe(2);
+
+    setStatus("limited");
+
+    // Status text is not a dependency of the outer getter: no row rebuild.
+    expect(outerRuns).toBe(1);
+    expect(findAll(tree, MeterRow)).toHaveLength(rowsBefore);
+
+    const rendered = text(resolve(tree));
+    expect(rendered).toContain("limited");
+    expect(rendered).not.toContain("extra usage");
+
+    dispose();
   });
 
   it("renders the trailing text only when an item has one", () => {

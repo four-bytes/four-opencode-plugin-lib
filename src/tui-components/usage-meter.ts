@@ -33,8 +33,8 @@ export interface UsageMeterProps {
  * (`title` left, `status` right) and an empty state.
  *
  * Slot-safe: no `onMount`, no signal writes. `items` is read inside the memo
- * only — an accessor reconciles the rows in place instead of remounting the
- * panel (the `StatusPanel` reasoning).
+ * only — an accessor repaints the mounted panel instead of remounting it (the
+ * `StatusPanel` reasoning).
  */
 export function UsageMeter(props: UsageMeterProps) {
   const rows = createMemo(() => readMeterItems(props.items));
@@ -52,49 +52,57 @@ export function UsageMeter(props: UsageMeterProps) {
     get children() {
       const children: any[] = [];
 
-      if (props.title || props.status) {
-        children.push(
-          jsxs("box", {
-            flexDirection: "row",
-            justifyContent: "space-between",
-            get children() {
-              const header: any[] = [];
+      // No `props.title`/`props.status` read may live in this getter: `Show`
+      // memoizes on truthiness only, so a status *text* change reconciles the
+      // header in place instead of re-running this getter and rebuilding rows.
+      children.push(
+        jsx(Show, {
+          get when() {
+            return props.title || props.status;
+          },
+          get children() {
+            return jsxs("box", {
+              flexDirection: "row",
+              justifyContent: "space-between",
+              get children() {
+                const header: any[] = [];
 
-              if (props.title) {
-                header.push(
-                  jsx("text", {
-                    get fg() {
-                      return accent();
-                    },
-                    get children() {
-                      return jsx("b", {
-                        get children() {
-                          return props.title;
-                        },
-                      });
-                    },
-                  }),
-                );
-              }
+                if (props.title) {
+                  header.push(
+                    jsx("text", {
+                      get fg() {
+                        return accent();
+                      },
+                      get children() {
+                        return jsx("b", {
+                          get children() {
+                            return props.title;
+                          },
+                        });
+                      },
+                    }),
+                  );
+                }
 
-              if (props.status) {
-                header.push(
-                  jsx("text", {
-                    get fg() {
-                      return statusColor();
-                    },
-                    get children() {
-                      return props.status;
-                    },
-                  }),
-                );
-              }
+                if (props.status) {
+                  header.push(
+                    jsx("text", {
+                      get fg() {
+                        return statusColor();
+                      },
+                      get children() {
+                        return props.status;
+                      },
+                    }),
+                  );
+                }
 
-              return header;
-            },
-          }),
-        );
-      }
+                return header;
+              },
+            });
+          },
+        }),
+      );
 
       children.push(
         jsx(Show, {

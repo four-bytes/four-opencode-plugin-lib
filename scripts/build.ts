@@ -140,9 +140,13 @@ if (v2Offenders.length > 0) {
   );
   process.exit(1);
 }
-if (!readFileSync(`${V2_DIR}/index.js`, "utf8").includes("@opentui/solid")) {
+// Match the emitted import statement, not any occurrence of the package name:
+// a comment or an unrelated string literal must not satisfy this guard.
+const V2_SOLID_IMPORT =
+  /(?:^|\n)\s*import\b[^;]*?\bfrom\s*["']@opentui\/solid\/jsx-runtime["']/;
+if (!V2_SOLID_IMPORT.test(readFileSync(`${V2_DIR}/index.js`, "utf8"))) {
   console.error(
-    `${V2_DIR}/index.js does not import "@opentui/solid" — the runtime rewrite to opentui-runtime-v2.ts did not apply.`,
+    `${V2_DIR}/index.js does not import "@opentui/solid/jsx-runtime" — the runtime rewrite to opentui-runtime-v2.ts did not apply.`,
   );
   process.exit(1);
 }
