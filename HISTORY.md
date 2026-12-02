@@ -2,6 +2,25 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.15.1] - 2026-12-02
+
+### Fixed
+- `UsageMeter` no longer emits an empty `<text>` node for `emptyText: ""`
+  (#91). The empty state is now gated on the resolved label as well as the row
+  count (`rows().length === 0 && emptyLabel().length > 0`), so an empty label
+  skips the node entirely instead of rendering one with an empty string —
+  which the host renderer cannot draw and which crashed the whole slot bar
+  with "no renderer found" on the first frame, before the first fetch
+  resolved. `emptyText` stays optional; the default `"no data"` is unchanged,
+  and `rows()` is still read inside the `Show` getter (only the cheap string is
+  memoized), so slot safety is unaffected.
+
+### Tests
+- `test/usage-meter.test.ts`: `emptyText: ""` with zero items resolves to a
+  tree with no `text` node at all; the omitted default still renders exactly
+  one `no data` node; `emptyText: ""` with items renders the rows and no
+  empty-state node.
+
 ## [0.15.0] - 2026-12-02
 
 ### Fixed

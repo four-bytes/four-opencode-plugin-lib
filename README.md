@@ -256,7 +256,9 @@ export const tui = (context: any) => {
 
 - `UsageMeter` props: `items` (array or accessor), `title`, `status`,
   `statusTone` (`"muted"` default, or `"ok"` / `"warn"` / `"error"`),
-  `theme`, `barWidth`, `labelWidth`, `width`, `emptyText`.
+  `theme`, `barWidth`, `labelWidth`, `width`, `emptyText`. `emptyText: ""`
+  means "no empty-state line": the node is omitted entirely, not rendered
+  empty (an empty `<text>` crashes the host renderer, #91).
 - `MeterRow` is one row — label, bar, optional `trailing` text (e.g. the reset
   time). Use it when you need a different layout than `UsageMeter`.
   `PercentBar` is the bare bar (`percent`, `barWidth`, `tone`, `showLabel`), a

@@ -409,6 +409,34 @@ describe("UsageMeter", () => {
     expect(text(resolve(UsageMeter({ items: [] })))).not.toContain("5h");
   });
 
+  it("omits the empty-state node for emptyText: ''", () => {
+    // #91: an empty `<text>` crashes the host renderer ("no renderer found").
+    const rendered = resolve(UsageMeter({ items: [], emptyText: "" }));
+
+    expect(findAll(rendered, "text")).toHaveLength(0);
+    expect(text(rendered)).toBe("");
+  });
+
+  it("still renders the default empty state when emptyText is omitted", () => {
+    const rendered = resolve(UsageMeter({ items: [] }));
+
+    expect(findAll(rendered, "text")).toHaveLength(1);
+    expect(text(rendered)).toBe("no data");
+  });
+
+  it("renders the rows and no empty-state node for emptyText: ''", () => {
+    const rendered = resolve(
+      UsageMeter({ items: [mt("5h", 30), mt("wk", 85)], emptyText: "" }),
+    );
+
+    expect(findAll(rendered, MeterRow)).toHaveLength(2);
+    expect(text(rendered)).toContain("5h ");
+    expect(text(rendered)).not.toContain("no data");
+    // Only `MeterRow` text nodes remain — no empty-state `<text>`.
+    const labels = findAll(rendered, "text").map((node) => text(node));
+    expect(labels).not.toContain("");
+  });
+
   it("colours the title with the theme accent and the status by tone", () => {
     const titleFg = findTextFg(
       resolve(

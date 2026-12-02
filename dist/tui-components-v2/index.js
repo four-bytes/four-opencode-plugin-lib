@@ -590,6 +590,7 @@ function MeterRow(props) {
 // src/tui-components/usage-meter.ts
 function UsageMeter(props) {
   const rows = createMemo(() => readMeterItems(props.items));
+  const emptyLabel = createMemo(() => props.emptyText ?? "no data");
   const accent = () => props.theme?.accent ?? DEFAULT_STATUS_THEME.accent;
   const statusColor = () => !props.statusTone || props.statusTone === "muted" ? statusMutedColor(props.theme) : meterColor(props.statusTone, props.theme);
   return jsxs("box", {
@@ -640,7 +641,7 @@ function UsageMeter(props) {
       }));
       children.push(jsx(Show, {
         get when() {
-          return rows().length === 0;
+          return rows().length === 0 && emptyLabel().length > 0;
         },
         get children() {
           return jsx("text", {
@@ -648,7 +649,7 @@ function UsageMeter(props) {
               return statusMutedColor(props.theme);
             },
             get children() {
-              return props.emptyText ?? "no data";
+              return emptyLabel();
             }
           });
         }

@@ -38,6 +38,8 @@ export interface UsageMeterProps {
  */
 export function UsageMeter(props: UsageMeterProps) {
   const rows = createMemo(() => readMeterItems(props.items));
+  // Cheap string only — `rows()` must stay read inside the `Show` getter.
+  const emptyLabel = createMemo(() => props.emptyText ?? "no data");
   const accent = () => props.theme?.accent ?? DEFAULT_STATUS_THEME.accent;
   const statusColor = () =>
     !props.statusTone || props.statusTone === "muted"
@@ -107,7 +109,10 @@ export function UsageMeter(props: UsageMeterProps) {
       children.push(
         jsx(Show, {
           get when() {
-            return rows().length === 0;
+            // An empty label must not emit a `<text>` at all: the host
+            // renderer cannot render an empty text node and kills the slot
+            // (#91).
+            return rows().length === 0 && emptyLabel().length > 0;
           },
           get children() {
             return jsx("text", {
@@ -115,7 +120,7 @@ export function UsageMeter(props: UsageMeterProps) {
                 return statusMutedColor(props.theme);
               },
               get children() {
-                return props.emptyText ?? "no data";
+                return emptyLabel();
               },
             });
           },
