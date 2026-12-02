@@ -302,6 +302,7 @@ function StatusProgressView(props) {
 // src/tui-components/status-panel.ts
 function StatusPanel(props) {
   const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses)));
+  const emptyLabel = createMemo(() => props.emptyText ?? "No plugin status");
   return jsxs("box", {
     flexDirection: "column",
     get width() {
@@ -318,7 +319,7 @@ function StatusPanel(props) {
       }
       children.push(jsx(Show, {
         get when() {
-          return rows().length === 0;
+          return rows().length === 0 && emptyLabel().length > 0;
         },
         get children() {
           return jsx("text", {
@@ -326,7 +327,7 @@ function StatusPanel(props) {
               return statusMutedColor(props.theme);
             },
             get children() {
-              return props.emptyText ?? "No plugin status";
+              return emptyLabel();
             }
           });
         }

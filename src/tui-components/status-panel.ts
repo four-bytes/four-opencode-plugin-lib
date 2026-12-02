@@ -31,6 +31,8 @@ export function StatusPanel(props: StatusPanelProps) {
   // The rows memo is the only reactive read, so a status change reconciles the
   // rows in place instead of remounting the panel.
   const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses)));
+  // Cheap string only — `rows()` must stay read inside the `Show` getter.
+  const emptyLabel = createMemo(() => props.emptyText ?? "No plugin status");
 
   return jsxs("box", {
     flexDirection: "column",
@@ -55,7 +57,10 @@ export function StatusPanel(props: StatusPanelProps) {
       children.push(
         jsx(Show, {
           get when() {
-            return rows().length === 0;
+            // An empty label must not emit a `<text>` at all: the host
+            // renderer cannot render an empty text node and kills the slot
+            // (#91).
+            return rows().length === 0 && emptyLabel().length > 0;
           },
           get children() {
             return jsx("text", {
@@ -63,7 +68,7 @@ export function StatusPanel(props: StatusPanelProps) {
                 return statusMutedColor(props.theme);
               },
               get children() {
-                return props.emptyText ?? "No plugin status";
+                return emptyLabel();
               },
             });
           },

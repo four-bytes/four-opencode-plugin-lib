@@ -189,6 +189,11 @@ const tui = (api) => {
 - `StatusLine`: sidebar variant, same format and the same shared progress
   element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
   it omits the version.
+- `StatusPanel` props include `emptyText`. `emptyText: ""` means "no
+  empty-state line": the node is omitted entirely, not rendered empty (an
+  empty `<text>` crashes the host renderer, #91). `StatusLine` has no empty
+  state at all — it renders nothing when no `warn` / `error` / `busy` status
+  exists.
 - **Colours follow the opencode theme.** Pass
   `theme={statusThemeFromOpencode(api.theme.current)}` to `StatusPanel` /
   `StatusLine`, or use its fields for a bare `ProgressBar`
