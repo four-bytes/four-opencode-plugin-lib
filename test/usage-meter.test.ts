@@ -109,10 +109,6 @@ function findAll(node: unknown, type: unknown): any[] {
   return found;
 }
 
-function findComponent(node: unknown, type: unknown): any | undefined {
-  return findAll(node, type)[0];
-}
-
 /** First `text` node carrying a `fg` colour. */
 function findTextFg(node: unknown): string | undefined {
   let fg: string | undefined;
@@ -196,22 +192,31 @@ function mt(label: string, percent: number, rest: Partial<MeterItem> = {}): Mete
 
 type SlotComponent = (props: { items: () => readonly MeterItem[] }) => unknown;
 
-/** Mount once, then count repaints — a signal write must repaint in place. */
+/**
+ * Mount the slot once and let an accessor drive it.
+ *
+ * This harness has no component instances: the mocked `For` above is a plain
+ * `.map`, and `text()`/`resolve()` re-invoke every component function on each
+ * resolve. Mount/construct counters therefore measure the harness, not the
+ * component — a counting `MeterRow` delegate reports 1 construct after mount and
+ * 3 after a two-item update even though `UsageMeter` never changed, and the
+ * `onCleanup` it registers is owned by the render effect below (measured during
+ * review of #86). Do not assert mount counts here; this helper can only prove
+ * that the component reads `items` reactively instead of snapshotting it.
+ */
 function mountSlot(
   component: SlotComponent,
   getItems: () => readonly MeterItem[],
 ) {
-  let mounts = 0;
   let output = "";
   const dispose = createRoot((disposeRoot) => {
-    mounts += 1;
     const tree = component({ items: getItems });
     createRenderEffect(() => {
       output = text(resolve(tree));
     });
     return disposeRoot;
   });
-  return { dispose, mounts: () => mounts, output: () => output };
+  return { dispose, output: () => output };
 }
 
 describe("usage-view", () => {
@@ -376,18 +381,31 @@ describe("UsageMeter", () => {
     expect(out).toContain("5h   ");
   });
 
-  it("mounts once in a slot and repaints in place when items change", () => {
+  it("repaints the resolved output when the items accessor changes", () => {
+    // Scope: reactivity of the `items` source, not component identity — see the
+    // `mountSlot` comment (review of #86: the old mount counter was bumped by
+    // the harness root, so it could never observe a remount).
     const [items, setItems] = createSignal<MeterItem[]>([mt("5h", 30)]);
     const host = mountSlot(UsageMeter, items);
 
-    expect(host.mounts()).toBe(1);
+    expect(host.output()).toContain("5h ");
     expect(host.output()).toContain("    30    ");
 
+    // Same row count, every field of the row changed.
+    setItems([mt("5h", 95, { trailing: "resets in 2h 10m" })]);
+
+    expect(host.output()).toContain("5h ");
+    expect(host.output()).toContain("    95    ");
+    expect(host.output()).toContain("resets in 2h 10m");
+    expect(host.output()).not.toContain("    30    ");
+
+    // And a row count change renders the added row.
     setItems([mt("5h", 95), mt("wk", 12)]);
 
-    expect(host.mounts()).toBe(1);
-    expect(host.output()).toContain("    95    ");
     expect(host.output()).toContain("wk ");
+    expect(host.output()).toContain("    12    ");
+    expect(host.output()).not.toContain("resets in 2h 10m");
+
     host.dispose();
   });
 });

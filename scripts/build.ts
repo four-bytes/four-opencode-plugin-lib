@@ -79,7 +79,10 @@ const componentsV2Result = await build({
     {
       name: "v2-runtime",
       setup(b) {
-        b.onResolve({ filter: /(^|\/)opentui-runtime\.js$/ }, (args) => {
+        // Exact relative specifier only: the components import
+        // `../opentui-runtime.js`. A bare or third-party module that happens to
+        // be named `opentui-runtime.js` must not be rewritten.
+        b.onResolve({ filter: /^\.\.\/opentui-runtime\.js$/ }, (args) => {
           // Keep the import relative to the importer, only swap the file name:
           // the importer lives in `src/tui-components/`, the runtime in `src/`.
           const resolved = resolve(dirname(args.importer), args.path);
