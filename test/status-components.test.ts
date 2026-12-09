@@ -632,6 +632,30 @@ describe("slot bridge under the host runtime", () => {
   });
 });
 
+describe("StatusPanel alignment (#96)", () => {
+  it("centres the panel block by default", () => {
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")] });
+    expect(tree.props.alignItems).toBe("center");
+    expect(tree.props.width).toBe("100%");
+  });
+
+  it("left-aligns with align start", () => {
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")], align: "start" });
+    expect(tree.props.alignItems).toBe("flex-start");
+  });
+
+  it("keeps the rows inside the centred block", () => {
+    const out = text(resolve(StatusPanel({ statuses: [status("p", "ok", "fine", undefined, "1.2.3")] })));
+    expect(out).toContain("p 1.2.3");
+    expect(out).toContain(": fine");
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")] });
+    const inner = tree.props.children;
+    expect(inner.type).toBe("box");
+    expect(inner.props.flexDirection).toBe("column");
+    expect(inner.props.width).toBeUndefined();
+  });
+});
+
 describe("StatusLine", () => {
   it("hides ok and shows warn/error/busy only", () => {
     const out = text(
@@ -648,9 +672,10 @@ describe("StatusLine", () => {
     );
 
     expect(out).not.toContain("okp");
-    expect(out).toContain("⚠ warnp: slow");
-    expect(out).toContain("✗ errp: down");
-    expect(out).toContain("⟳ busyp: working");
+    // stacked layout: `<symbol> <plugin>` on row 1, the summary on row 2
+    expect(out).toContain("⚠ warnpslow");
+    expect(out).toContain("✗ errpdown");
+    expect(out).toContain("⟳ busypworking");
   });
 
   it("includes the progress label", () => {
@@ -658,6 +683,50 @@ describe("StatusLine", () => {
       resolve(
         StatusLine({
           statuses: [status("mail", "busy", "sync", { current: 3, total: 10 })],
+        }),
+      ),
+    );
+    expect(out).toContain("⟳ mail 3/10");
+    expect(out).toContain("sync");
+  });
+
+  it("stacks symbol + plugin + bar on row 1 and the summary on row 2 (#96)", () => {
+    const rendered = resolve(
+      StatusLine({
+        statuses: [
+          status("brain", "busy", "Indexing session-sw6 — 1 204 of 9 403 files", {
+            current: 3,
+            total: 10,
+          }),
+        ],
+      }),
+    );
+    const rowBox = findAll(rendered, "box").find(
+      (box: any) => box.props.flexDirection === "column" && box.props.width === "100%" &&
+        Array.isArray(box.props.children) && box.props.children.length === 2,
+    );
+    expect(rowBox).toBeDefined();
+    const [first, second] = rowBox.props.children;
+    expect(text(resolve(first))).toContain("⟳ brain");
+    expect(findBar(resolve(first))).toBeDefined();
+    expect(text(resolve(first))).not.toContain("Indexing");
+    expect(text(resolve(second))).toBe("Indexing session-sw6 — 1 204 of 9 403 files");
+    expect(findBar(resolve(second))).toBeUndefined();
+  });
+
+  it("emits no summary text node for an empty summary (#91)", () => {
+    const rendered = resolve(StatusLine({ statuses: [status("p", "warn", "")] }));
+    const texts = findAll(rendered, "text").map((node: any) => text(node));
+    expect(texts.every((t: string) => t.length > 0)).toBe(true);
+    expect(text(rendered)).toBe("⚠ p");
+  });
+
+  it("keeps the single-row form with layout inline", () => {
+    const out = text(
+      resolve(
+        StatusLine({
+          statuses: [status("mail", "busy", "sync", { current: 3, total: 10 })],
+          layout: "inline",
         }),
       ),
     );
@@ -683,7 +752,8 @@ describe("StatusLine", () => {
     setStatuses([status("mail", "warn", "Slow", { current: 3, total: 10 })]);
 
     expect(host.mounts()).toBe(1);
-    expect(host.output()).toContain("Slow 3/10");
+    expect(host.output()).toContain("3/10");
+    expect(host.output()).toContain("Slow");
     host.dispose();
   });
 });

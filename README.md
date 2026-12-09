@@ -181,14 +181,19 @@ const tui = (api) => {
   `createSlotStatusBridge()` is the bus-free core for custom wiring and tests.
   When the Go bus is unreachable, one `MemoryBusTui` fallback is reused and
   reconnect attempts back off to 60 s (no new fallback per retry).
-- `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
+- `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`,
+  centred as one block in the slot by default (rows stay left-aligned inside
+  it, so several plugins stack consistently); `align: "start"` left-aligns it
   with `✓` ok, `⚠` warn, `✗` error, `⟳` busy. It shows the version and renders
   the shared progress element when a status has progress: the `ProgressBar`
   with its centred `xx.x%` label inside the bar, filled with the state tone
   colour and a black/white label picked for contrast.
-- `StatusLine`: sidebar variant, same format and the same shared progress
-  element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
-  it omits the version.
+- `StatusLine`: sidebar variant with the same shared progress element and tone
+  colours as `StatusPanel`, but only `warn` / `error` / `busy`; it omits the
+  version. Default `layout: "stacked"` renders two rows per status — row 1
+  `<symbol> <plugin> [count + bar]`, row 2 the summary at full width — so a
+  long summary never pushes the bar onto a second line in a narrow sidebar.
+  `layout: "inline"` keeps the single row `<symbol> <plugin>: <summary> [bar]`.
 - `StatusPanel` props include `emptyText`. `emptyText: ""` means "no
   empty-state line": the node is omitted entirely, not rendered empty (an
   empty `<text>` crashes the host renderer, #91). `StatusLine` has no empty
