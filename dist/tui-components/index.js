@@ -398,6 +398,23 @@ function StatusPanel(props) {
   });
 }
 // src/tui-components/status-line.ts
+function labelText(row, props, prefix) {
+  if (!props.label) {
+    return jsx("text", {
+      get children() {
+        return `${prefix}${row ? row.plugin : ""}`;
+      }
+    });
+  }
+  return jsx("text", {
+    get fg() {
+      return props.labelColor;
+    },
+    get children() {
+      return [prefix, jsx("b", { children: props.label })];
+    }
+  });
+}
 function symbolText(row, props) {
   return jsx("text", {
     get fg() {
@@ -439,7 +456,7 @@ function inlineRow(row, props) {
         symbolText(row, props),
         jsx("text", {
           get children() {
-            return ` ${row.plugin}: ${row.summary}`;
+            return ` ${props.label ?? row.plugin}: ${row.summary}`;
           }
         }),
         progressView(row, props)
@@ -458,11 +475,7 @@ function stackedRow(row, props) {
           get children() {
             return [
               symbolText(row, props),
-              jsx("text", {
-                get children() {
-                  return ` ${row.plugin}`;
-                }
-              }),
+              labelText(row, props, " "),
               progressView(row, props)
             ];
           }
@@ -484,11 +497,30 @@ function stackedRow(row, props) {
     }
   });
 }
+function idleRow(props) {
+  if (!props.idleText)
+    return null;
+  const items = [];
+  if (props.label)
+    items.push(labelText(null, props, ""));
+  items.push(jsx("text", {
+    get fg() {
+      return statusMutedColor(props.theme);
+    },
+    get children() {
+      return props.label ? ` ${props.idleText}` : props.idleText;
+    }
+  }));
+  return jsxs("box", { flexDirection: "row", children: items });
+}
 function StatusLine(props) {
   const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses), { lineOnly: true }));
   return jsx(Show, {
     get when() {
       return rows().length > 0;
+    },
+    get fallback() {
+      return idleRow(props);
     },
     get children() {
       return jsx("box", {

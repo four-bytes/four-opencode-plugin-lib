@@ -194,6 +194,9 @@ const tui = (api) => {
   `<symbol> <plugin> [count + bar]`, row 2 the summary at full width — so a
   long summary never pushes the bar onto a second line in a narrow sidebar.
   `layout: "inline"` keeps the single row `<symbol> <plugin>: <summary> [bar]`.
+  `label` replaces the plugin id on row 1 (e.g. `Brain`); `idleText` renders a
+  muted identity row (`<label> <idleText>`) while no `warn` / `error` / `busy`
+  status is visible, so a sidebar needs no own switch between header and status.
 - `StatusPanel` props include `emptyText`. `emptyText: ""` means "no
   empty-state line": the node is omitted entirely, not rendered empty (an
   empty `<text>` crashes the host renderer, #91). `StatusLine` has no empty

@@ -29,8 +29,8 @@ mock.module("../src/opentui-runtime.js", () => {
       each: readonly unknown[];
       children: (item: unknown, index: () => number) => unknown;
     }) => props.each.map((item, index) => props.children(item, () => index)),
-    Show: (props: { when: unknown; children: unknown }) =>
-      props.when ? props.children : null,
+    Show: (props: { when: unknown; children: unknown; fallback?: unknown }) =>
+      props.when ? props.children : (props.fallback ?? null),
     createEffect: solid.createEffect,
     createMemo,
     createSignal,
@@ -719,6 +719,57 @@ describe("StatusLine", () => {
     const texts = findAll(rendered, "text").map((node: any) => text(node));
     expect(texts.every((t: string) => t.length > 0)).toBe(true);
     expect(text(rendered)).toBe("⚠ p");
+  });
+
+  it("shows label instead of the plugin id on row 1 (#96)", () => {
+    const out = text(
+      resolve(
+        StatusLine({
+          statuses: [status("brain", "busy", "Indexing", { current: 1, total: 4 })],
+          label: "Brain",
+        }),
+      ),
+    );
+    expect(out).toContain("⟳ Brain 1/4");
+    expect(out).not.toContain("brain");
+  });
+
+  it("renders the idle row when nothing is visible and idleText is set (#96)", () => {
+    const rendered = resolve(
+      StatusLine({
+        statuses: [status("brain", "ok", "ready")],
+        label: "Brain",
+        idleText: "🧠 1.12.3",
+      }),
+    );
+    expect(text(rendered)).toBe("Brain 🧠 1.12.3");
+    const texts = findAll(rendered, "text").map((node: any) => text(node));
+    expect(texts.every((t: string) => t.length > 0)).toBe(true);
+  });
+
+  it("paints the label bold in labelColor (#96)", () => {
+    const rendered = resolve(
+      StatusLine({ statuses: [], label: "Brain", idleText: "🧠 v", labelColor: "#fafafa" }),
+    );
+    const label = findAll(rendered, "text").find((node: any) => node.props.fg === "#fafafa");
+    expect(label).toBeDefined();
+    expect(findAll(label, "b")).toHaveLength(1);
+    expect(text(label)).toBe("Brain");
+  });
+
+  it("switches from the idle row to the status rows in a slot (#96)", () => {
+    const [statuses, setStatuses] = createSignal<PluginStatus[]>([status("brain", "ok", "ready")]);
+    const host = mountSlot(
+      (props: { statuses: unknown }) =>
+        StatusLine({ statuses: props.statuses as any, label: "Brain", idleText: "🧠 v" }),
+      statuses,
+    );
+    expect(host.output()).toContain("Brain 🧠 v");
+    setStatuses([status("brain", "busy", "Indexing", { current: 2, total: 4 })]);
+    expect(host.output()).toContain("⟳ Brain");
+    expect(host.output()).toContain("Indexing");
+    expect(host.output()).not.toContain("🧠 v");
+    host.dispose();
   });
 
   it("keeps the single-row form with layout inline", () => {

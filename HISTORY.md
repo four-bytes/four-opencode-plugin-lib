@@ -4,6 +4,11 @@ Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
 ## [0.17.0] - 2026-12-09
 
+### Added
+- **`StatusLine` `label` and `idleText` (#96).** `label` replaces the plugin
+  id on row 1; `idleText` shows a muted identity row while nothing is visible,
+  so consumers need no own reactive switch (brain's #262 guards forbid one).
+
 ### Changed
 - **`StatusLine` renders two rows per status by default (#96).** Row 1:
   symbol, plugin and the progress count + bar; row 2: the summary at full

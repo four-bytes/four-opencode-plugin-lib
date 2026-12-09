@@ -10,6 +10,7 @@ import {
   buildStatusRows,
   readStatuses,
   statusColor,
+  statusMutedColor,
   type StatusRow,
   type StatusSource,
   type StatusTheme,
@@ -28,6 +29,36 @@ export interface StatusLineProps {
    * Read once per row when it mounts — a static config prop, not reactive.
    */
   layout?: "stacked" | "inline";
+  /** Shown instead of the status' `plugin` id on row 1, e.g. `Brain` (#96). */
+  label?: string;
+  /**
+   * Muted text shown after `label` when no `warn` / `error` / `busy` status is
+   * visible, e.g. `🧠 1.12.3` — an identity row instead of nothing, so a
+   * consumer needs no own reactive switch between header and status (#96).
+   * Empty or unset: the line renders nothing when idle, as before.
+   */
+  idleText?: string;
+  /** Colour of `label` (e.g. the host's base text token); bold either way. */
+  labelColor?: string | object;
+}
+
+function labelText(row: StatusRow | null, props: StatusLineProps, prefix: string) {
+  // With a label: bold, in `labelColor`. Without: the plain plugin id.
+  if (!props.label) {
+    return jsx("text", {
+      get children() {
+        return `${prefix}${row ? row.plugin : ""}`;
+      },
+    });
+  }
+  return jsx("text", {
+    get fg() {
+      return props.labelColor;
+    },
+    get children() {
+      return [prefix, jsx("b", { children: props.label })];
+    },
+  });
 }
 
 function symbolText(row: StatusRow, props: StatusLineProps) {
@@ -75,7 +106,7 @@ function inlineRow(row: StatusRow, props: StatusLineProps) {
         symbolText(row, props),
         jsx("text", {
           get children() {
-            return ` ${row.plugin}: ${row.summary}`;
+            return ` ${props.label ?? row.plugin}: ${row.summary}`;
           },
         }),
         progressView(row, props),
@@ -95,11 +126,7 @@ function stackedRow(row: StatusRow, props: StatusLineProps) {
           get children() {
             return [
               symbolText(row, props),
-              jsx("text", {
-                get children() {
-                  return ` ${row.plugin}`;
-                },
-              }),
+              labelText(row, props, " "),
               progressView(row, props),
             ];
           },
@@ -124,6 +151,24 @@ function stackedRow(row: StatusRow, props: StatusLineProps) {
   });
 }
 
+function idleRow(props: StatusLineProps) {
+  // No node at all without idle text: an empty `<text>` kills the slot (#91).
+  if (!props.idleText) return null;
+  const items: any[] = [];
+  if (props.label) items.push(labelText(null, props, ""));
+  items.push(
+    jsx("text", {
+      get fg() {
+        return statusMutedColor(props.theme);
+      },
+      get children() {
+        return props.label ? ` ${props.idleText}` : props.idleText;
+      },
+    }),
+  );
+  return jsxs("box", { flexDirection: "row", children: items });
+}
+
 export function StatusLine(props: StatusLineProps) {
   // Slot-safe: no onMount, no signal write. Reads go through the source
   // accessor inside the memo so a status change repaints the rows in place.
@@ -134,6 +179,9 @@ export function StatusLine(props: StatusLineProps) {
   return jsx(Show, {
     get when() {
       return rows().length > 0;
+    },
+    get fallback() {
+      return idleRow(props);
     },
     get children() {
       return jsx("box", {
