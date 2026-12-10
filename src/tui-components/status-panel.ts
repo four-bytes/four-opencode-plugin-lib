@@ -53,6 +53,12 @@ export function StatusPanel(props: StatusPanelProps) {
     get children() {
       return jsxs("box", {
         flexDirection: "column",
+        // Rows stay left-aligned inside the centred block; under
+        // `align: "start"` the column keeps the full width as before (#96).
+        alignItems: "flex-start",
+        get width() {
+          return props.align === "start" ? "100%" : undefined;
+        },
         get children() {
           const children: any[] = [];
 

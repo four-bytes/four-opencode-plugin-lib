@@ -314,6 +314,10 @@ function StatusPanel(props) {
     get children() {
       return jsxs("box", {
         flexDirection: "column",
+        alignItems: "flex-start",
+        get width() {
+          return props.align === "start" ? "100%" : undefined;
+        },
         get children() {
           const children = [];
           if (props.title) {
@@ -454,9 +458,10 @@ function inlineRow(row, props) {
     get children() {
       return [
         symbolText(row, props),
+        labelText(row, props, " "),
         jsx("text", {
           get children() {
-            return ` ${props.label ?? row.plugin}: ${row.summary}`;
+            return `: ${row.summary}`;
           }
         }),
         progressView(row, props)
@@ -513,7 +518,13 @@ function idleRow(props) {
       return props.label ? ` ${props.idleText}` : props.idleText;
     }
   }));
-  return jsxs("box", { flexDirection: "row", children: items });
+  return jsxs("box", {
+    flexDirection: "row",
+    get width() {
+      return props.width ?? "100%";
+    },
+    children: items
+  });
 }
 function StatusLine(props) {
   const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses), { lineOnly: true }));

@@ -104,9 +104,10 @@ function inlineRow(row: StatusRow, props: StatusLineProps) {
     get children() {
       return [
         symbolText(row, props),
+        labelText(row, props, " "),
         jsx("text", {
           get children() {
-            return ` ${props.label ?? row.plugin}: ${row.summary}`;
+            return `: ${row.summary}`;
           },
         }),
         progressView(row, props),
@@ -169,7 +170,14 @@ function idleRow(props: StatusLineProps) {
       },
     }),
   );
-  return jsxs("box", { flexDirection: "row", children: items });
+  return jsxs("box", {
+    flexDirection: "row",
+    // Same width as the active rows, so switching states keeps the layout.
+    get width() {
+      return props.width ?? "100%";
+    },
+    children: items,
+  });
 }
 
 export function StatusLine(props: StatusLineProps) {

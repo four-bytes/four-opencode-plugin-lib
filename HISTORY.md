@@ -5,8 +5,8 @@ Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 ## [0.17.0] - 2026-12-09
 
 ### Added
-- **`StatusLine` `label` and `idleText` (#96).** `label` replaces the plugin
-  id on row 1; `idleText` shows a muted identity row while nothing is visible,
+- **`StatusLine` `label`, `labelColor` and `idleText` (#96).** `label`
+  replaces the plugin id (bold, in `labelColor` when given); `idleText` shows a muted identity row while nothing is visible,
   so consumers need no own reactive switch (brain's #262 guards forbid one).
 
 ### Changed
@@ -16,8 +16,8 @@ Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
   second line. `layout: "inline"` restores the single-row form. An empty
   summary emits no second row (no empty `<text>`, #91).
 - **Count and bar end flush right on row 1 (#96).** A flex-grow spacer
-  pushes them to the right edge; a trailing space keeps the count off the bar
-  (`StatusProgressView`, also in the inline form).
+  pushes them to the right edge (stacked layout only); a trailing space keeps
+  the count off the bar (`StatusProgressView`, both layouts).
 - **`StatusPanel` is centred as one block by default (#96).** The rows inside
   stay left-aligned so several plugins stack consistently on the home screen.
   `align: "start"` restores left alignment.

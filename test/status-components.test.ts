@@ -642,6 +642,8 @@ describe("StatusPanel alignment (#96)", () => {
   it("left-aligns with align start", () => {
     const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")], align: "start" });
     expect(tree.props.alignItems).toBe("flex-start");
+    // The inner column keeps the full width, as before the centred block.
+    expect(tree.props.children.props.width).toBe("100%");
   });
 
   it("keeps the rows inside the centred block", () => {
@@ -653,6 +655,30 @@ describe("StatusPanel alignment (#96)", () => {
     expect(inner.type).toBe("box");
     expect(inner.props.flexDirection).toBe("column");
     expect(inner.props.width).toBeUndefined();
+    // Rows stay left-aligned inside the centred block.
+    expect(inner.props.alignItems).toBe("flex-start");
+  });
+});
+
+describe("StatusLine idle and inline styling (#96)", () => {
+  it("gives the idle row the same width as the active rows", () => {
+    const tree: any = resolve(StatusLine({ statuses: [], idleText: "🧠 1.0.0", width: 30 }));
+    const row = findAll(tree, "box").find((b: any) => b.props.flexDirection === "row");
+    expect(row.props.width).toBe(30);
+  });
+
+  it("renders the inline label bold in labelColor", () => {
+    const tree: any = resolve(
+      StatusLine({
+        statuses: [status("mail", "busy", "sync")],
+        layout: "inline",
+        label: "Mail",
+        labelColor: "#abcdef",
+      }),
+    );
+    const bold = findAll(tree, "text").find((t: any) => t.props.fg === "#abcdef");
+    expect(bold).toBeDefined();
+    expect(text(tree)).toContain("⟳ Mail: sync");
   });
 });
 
