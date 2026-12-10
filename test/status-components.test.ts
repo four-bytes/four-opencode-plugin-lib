@@ -470,8 +470,8 @@ describe("shared status progress", () => {
     expect(homeProgress).toBeDefined();
     expect(sideProgress).toBeDefined();
 
-    expect(text(homeProgress)).toBe(" 3/10");
-    expect(text(sideProgress)).toBe(" 3/10");
+    expect(text(homeProgress)).toBe(" 3/10 ");
+    expect(text(sideProgress)).toBe(" 3/10 ");
     expect(text(sideProgress)).toBe(text(homeProgress));
 
     const homeBar = findBar(home);
@@ -712,6 +712,14 @@ describe("StatusLine", () => {
     expect(text(resolve(first))).not.toContain("Indexing");
     expect(text(resolve(second))).toBe("Indexing session-sw6 — 1 204 of 9 403 files");
     expect(findBar(resolve(second))).toBeUndefined();
+
+    // Row 1 spans the width; a flex-grow spacer sits right before the
+    // progress view, so count + bar end flush right (#96).
+    const row1 = resolve(first);
+    expect(row1.props.width).toBe("100%");
+    const kids = row1.props.children;
+    const spacerIndex = kids.findIndex((k: any) => k?.props?.flexGrow === 1);
+    expect(spacerIndex).toBe(kids.length - 2);
   });
 
   it("emits no summary text node for an empty summary (#91)", () => {

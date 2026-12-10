@@ -260,7 +260,7 @@ function Spinner(props) {
 }
 // src/tui-components/status-progress.ts
 function StatusProgressView(props) {
-  const label = createMemo(() => ` ${props.progress.label}`);
+  const label = createMemo(() => ` ${props.progress.label} `);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
   const unfillBg = createMemo(() => statusTrackColor(props.theme));
   return jsxs("box", {
@@ -472,10 +472,12 @@ function stackedRow(row, props) {
       return [
         jsxs("box", {
           flexDirection: "row",
+          width: "100%",
           get children() {
             return [
               symbolText(row, props),
               labelText(row, props, " "),
+              jsx("box", { flexGrow: 1 }),
               progressView(row, props)
             ];
           }

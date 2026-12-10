@@ -123,10 +123,13 @@ function stackedRow(row: StatusRow, props: StatusLineProps) {
       return [
         jsxs("box", {
           flexDirection: "row",
+          width: "100%",
           get children() {
             return [
               symbolText(row, props),
               labelText(row, props, " "),
+              // Spacer: pushes the count + bar to the right edge (#96).
+              jsx("box", { flexGrow: 1 }),
               progressView(row, props),
             ];
           },

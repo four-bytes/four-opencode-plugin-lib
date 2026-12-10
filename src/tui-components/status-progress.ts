@@ -16,7 +16,8 @@ export interface StatusProgressViewProps {
  * The count label stays in front of it where it fits.
  */
 export function StatusProgressView(props: StatusProgressViewProps) {
-  const label = createMemo(() => ` ${props.progress.label}`);
+  // Trailing space: keeps the count off the bar (#96).
+  const label = createMemo(() => ` ${props.progress.label} `);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
   const unfillBg = createMemo(() => statusTrackColor(props.theme));
 

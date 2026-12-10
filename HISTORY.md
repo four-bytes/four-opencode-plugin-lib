@@ -15,6 +15,9 @@ Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
   width. In the narrow sidebar a long summary used to push the bar onto a
   second line. `layout: "inline"` restores the single-row form. An empty
   summary emits no second row (no empty `<text>`, #91).
+- **Count and bar end flush right on row 1 (#96).** A flex-grow spacer
+  pushes them to the right edge; a trailing space keeps the count off the bar
+  (`StatusProgressView`, also in the inline form).
 - **`StatusPanel` is centred as one block by default (#96).** The rows inside
   stay left-aligned so several plugins stack consistently on the home screen.
   `align: "start"` restores left alignment.
