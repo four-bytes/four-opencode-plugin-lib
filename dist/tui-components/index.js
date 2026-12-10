@@ -260,7 +260,7 @@ function Spinner(props) {
 }
 // src/tui-components/status-progress.ts
 function StatusProgressView(props) {
-  const label = createMemo(() => ` ${props.progress.label}`);
+  const label = createMemo(() => ` ${props.progress.label} `);
   const fillBg = createMemo(() => statusColor(props.state, props.theme));
   const unfillBg = createMemo(() => statusTrackColor(props.theme));
   return jsxs("box", {
@@ -303,107 +303,45 @@ function StatusProgressView(props) {
 function StatusPanel(props) {
   const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses)));
   const emptyLabel = createMemo(() => props.emptyText ?? "No plugin status");
-  return jsxs("box", {
+  return jsx("box", {
     flexDirection: "column",
     get width() {
       return props.width ?? "100%";
     },
-    get children() {
-      const children = [];
-      if (props.title) {
-        children.push(jsx("text", {
-          get children() {
-            return props.title;
-          }
-        }));
-      }
-      children.push(jsx(Show, {
-        get when() {
-          return rows().length === 0 && emptyLabel().length > 0;
-        },
-        get children() {
-          return jsx("text", {
-            get fg() {
-              return statusMutedColor(props.theme);
-            },
-            get children() {
-              return emptyLabel();
-            }
-          });
-        }
-      }), jsx(For, {
-        get each() {
-          return rows();
-        },
-        get children() {
-          return (row) => jsxs("box", {
-            flexDirection: "row",
-            get children() {
-              const items = [
-                jsx("text", {
-                  get fg() {
-                    return statusColor(row.state, props.theme);
-                  },
-                  get children() {
-                    return row.symbol;
-                  }
-                }),
-                jsx("text", {
-                  get children() {
-                    return ` ${row.plugin}${row.version ? ` ${row.version}` : ""}`;
-                  }
-                }),
-                jsx("text", {
-                  get children() {
-                    return `: ${row.summary}`;
-                  }
-                })
-              ];
-              items.push(jsx(Show, {
-                get when() {
-                  return row.progress;
-                },
-                get children() {
-                  return jsx(StatusProgressView, {
-                    get state() {
-                      return row.state;
-                    },
-                    get progress() {
-                      return row.progress;
-                    },
-                    get theme() {
-                      return props.theme;
-                    },
-                    get barWidth() {
-                      return props.barWidth ?? 10;
-                    }
-                  });
-                }
-              }));
-              return items;
-            }
-          });
-        }
-      }));
-      return children;
-    }
-  });
-}
-// src/tui-components/status-line.ts
-function StatusLine(props) {
-  const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses), { lineOnly: true }));
-  return jsx(Show, {
-    get when() {
-      return rows().length > 0;
+    get alignItems() {
+      return props.align === "start" ? "flex-start" : "center";
     },
     get children() {
-      return jsx("box", {
+      return jsxs("box", {
         flexDirection: "column",
+        alignItems: "flex-start",
         get width() {
-          return props.width ?? "100%";
+          return props.align === "start" ? "100%" : undefined;
         },
         get children() {
-          return jsx(For, {
+          const children = [];
+          if (props.title) {
+            children.push(jsx("text", {
+              get children() {
+                return props.title;
+              }
+            }));
+          }
+          children.push(jsx(Show, {
+            get when() {
+              return rows().length === 0 && emptyLabel().length > 0;
+            },
+            get children() {
+              return jsx("text", {
+                get fg() {
+                  return statusMutedColor(props.theme);
+                },
+                get children() {
+                  return emptyLabel();
+                }
+              });
+            }
+          }), jsx(For, {
             get each() {
               return rows();
             },
@@ -422,7 +360,12 @@ function StatusLine(props) {
                     }),
                     jsx("text", {
                       get children() {
-                        return ` ${row.plugin}: ${row.summary}`;
+                        return ` ${row.plugin}${row.version ? ` ${row.version}` : ""}`;
+                      }
+                    }),
+                    jsx("text", {
+                      get children() {
+                        return `: ${row.summary}`;
                       }
                     })
                   ];
@@ -450,6 +393,161 @@ function StatusLine(props) {
                   return items;
                 }
               });
+            }
+          }));
+          return children;
+        }
+      });
+    }
+  });
+}
+// src/tui-components/status-line.ts
+function labelText(row, props, prefix) {
+  if (!props.label) {
+    return jsx("text", {
+      get children() {
+        return `${prefix}${row ? row.plugin : ""}`;
+      }
+    });
+  }
+  return jsx("text", {
+    get fg() {
+      return props.labelColor;
+    },
+    get children() {
+      return [prefix, jsx("b", { children: props.label })];
+    }
+  });
+}
+function symbolText(row, props) {
+  return jsx("text", {
+    get fg() {
+      return statusColor(row.state, props.theme);
+    },
+    get children() {
+      return row.symbol;
+    }
+  });
+}
+function progressView(row, props) {
+  return jsx(Show, {
+    get when() {
+      return row.progress;
+    },
+    get children() {
+      return jsx(StatusProgressView, {
+        get state() {
+          return row.state;
+        },
+        get progress() {
+          return row.progress;
+        },
+        get theme() {
+          return props.theme;
+        },
+        get barWidth() {
+          return props.barWidth ?? 10;
+        }
+      });
+    }
+  });
+}
+function inlineRow(row, props) {
+  return jsxs("box", {
+    flexDirection: "row",
+    get children() {
+      return [
+        symbolText(row, props),
+        labelText(row, props, " "),
+        jsx("text", {
+          get children() {
+            return `: ${row.summary}`;
+          }
+        }),
+        progressView(row, props)
+      ];
+    }
+  });
+}
+function stackedRow(row, props) {
+  return jsxs("box", {
+    flexDirection: "column",
+    width: "100%",
+    get children() {
+      return [
+        jsxs("box", {
+          flexDirection: "row",
+          width: "100%",
+          get children() {
+            return [
+              symbolText(row, props),
+              labelText(row, props, " "),
+              jsx("box", { flexGrow: 1 }),
+              progressView(row, props)
+            ];
+          }
+        }),
+        jsx(Show, {
+          get when() {
+            return row.summary.length > 0;
+          },
+          get children() {
+            return jsx("text", {
+              width: "100%",
+              get children() {
+                return row.summary;
+              }
+            });
+          }
+        })
+      ];
+    }
+  });
+}
+function idleRow(props) {
+  if (!props.idleText)
+    return null;
+  const items = [];
+  if (props.label)
+    items.push(labelText(null, props, ""));
+  items.push(jsx("text", {
+    get fg() {
+      return statusMutedColor(props.theme);
+    },
+    get children() {
+      return props.label ? ` ${props.idleText}` : props.idleText;
+    }
+  }));
+  return jsxs("box", {
+    flexDirection: "row",
+    get width() {
+      return props.width ?? "100%";
+    },
+    children: items
+  });
+}
+function StatusLine(props) {
+  const rows = createMemo(() => buildStatusRows(readStatuses(props.statuses), { lineOnly: true }));
+  return jsx(Show, {
+    get when() {
+      return rows().length > 0;
+    },
+    get fallback() {
+      return idleRow(props);
+    },
+    get children() {
+      return jsx("box", {
+        flexDirection: "column",
+        get width() {
+          return props.width ?? "100%";
+        },
+        get children() {
+          return jsx(For, {
+            get each() {
+              return rows();
+            },
+            get children() {
+              return (row) => props.layout === "inline" ? inlineRow(row, props) : stackedRow(row, props);
             }
           });
         }
@@ -491,8 +589,8 @@ function PercentBar(props) {
   const percent = () => clampPercent(props.percent);
   const filled = () => {
     const value = percent();
-    const cells = Math.round(value / 100 * barWidth());
-    return value >= 100 ? barWidth() : Math.min(cells, barWidth() - 1);
+    const cells2 = Math.round(value / 100 * barWidth());
+    return value >= 100 ? barWidth() : Math.min(cells2, barWidth() - 1);
   };
   const fillBg = () => meterColor(props.tone ?? percentTone(percent()), props.theme);
   const trackBg = () => statusTrackColor(props.theme);
@@ -593,7 +691,7 @@ function UsageMeter(props) {
   const rows = createMemo(() => readMeterItems(props.items));
   const emptyLabel = createMemo(() => props.emptyText ?? "no data");
   const accent = () => props.theme?.accent ?? DEFAULT_STATUS_THEME.accent;
-  const statusColor = () => !props.statusTone || props.statusTone === "muted" ? statusMutedColor(props.theme) : meterColor(props.statusTone, props.theme);
+  const statusColor2 = () => !props.statusTone || props.statusTone === "muted" ? statusMutedColor(props.theme) : meterColor(props.statusTone, props.theme);
   return jsxs("box", {
     flexDirection: "column",
     get width() {
@@ -628,7 +726,7 @@ function UsageMeter(props) {
               if (props.status) {
                 header.push(jsx("text", {
                   get fg() {
-                    return statusColor();
+                    return statusColor2();
                   },
                   get children() {
                     return props.status;
@@ -722,21 +820,21 @@ function statusThemeFromOpencode(theme) {
   };
 }
 export {
-  DEFAULT_STATUS_THEME,
-  MeterRow,
-  PercentBar,
-  ProgressBar,
-  Spinner,
-  StatusLine,
-  StatusPanel,
-  StatusProgressView,
-  TokenMeter,
-  UsageMeter,
-  clampPercent,
-  formatPercent,
-  meterColor,
-  percentTone,
-  readMeterItems,
+  toHexColor,
   statusThemeFromOpencode,
-  toHexColor
+  readMeterItems,
+  percentTone,
+  meterColor,
+  formatPercent,
+  clampPercent,
+  UsageMeter,
+  TokenMeter,
+  StatusProgressView,
+  StatusPanel,
+  StatusLine,
+  Spinner,
+  ProgressBar,
+  PercentBar,
+  MeterRow,
+  DEFAULT_STATUS_THEME
 };

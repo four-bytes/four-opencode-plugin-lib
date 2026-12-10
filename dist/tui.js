@@ -949,12 +949,12 @@ function startStatusSubscription(onPayload, options) {
 var SHARED_KEY = Symbol.for("@four-bytes/opencode-plugin-lib/shared-slot-status-bridges");
 function sharedRegistry() {
   const globalStore = globalThis;
-  let registry = globalStore[SHARED_KEY];
-  if (!registry) {
-    registry = new Map;
-    globalStore[SHARED_KEY] = registry;
+  let registry2 = globalStore[SHARED_KEY];
+  if (!registry2) {
+    registry2 = new Map;
+    globalStore[SHARED_KEY] = registry2;
   }
-  return registry;
+  return registry2;
 }
 function sharedKey(options) {
   if (options?.allPlugins)
@@ -964,9 +964,9 @@ function sharedKey(options) {
   return "none";
 }
 function createSharedSlotStatusBridge(renderer, options) {
-  const registry = sharedRegistry();
+  const registry2 = sharedRegistry();
   const key = sharedKey(options);
-  const existing = registry.get(key);
+  const existing = registry2.get(key);
   if (existing) {
     existing.addRenderer(renderer);
     return existing;
@@ -1001,10 +1001,10 @@ function createSharedSlotStatusBridge(renderer, options) {
     dispose() {
       stopSubscription();
       repaint.stop();
-      registry.delete(key);
+      registry2.delete(key);
     }
   };
-  registry.set(key, shared);
+  registry2.set(key, shared);
   return shared;
 }
 function useSlotStatusBridge(renderer, options) {
@@ -1016,15 +1016,15 @@ function useProjectBus(service, directory, channel, onMessage) {
   useServiceBus(service, () => projectId, channel, onMessage);
 }
 export {
-  BusTui,
-  MemoryBusTui,
-  createSharedSlotStatusBridge,
-  createSlotStatusBridge,
-  createStatusController,
-  deriveProjectId,
-  startStatusSubscription,
-  usePluginStatuses,
-  useProjectBus,
+  useSlotStatusBridge,
   useServiceBus,
-  useSlotStatusBridge
+  useProjectBus,
+  usePluginStatuses,
+  startStatusSubscription,
+  deriveProjectId,
+  createStatusController,
+  createSlotStatusBridge,
+  createSharedSlotStatusBridge,
+  MemoryBusTui,
+  BusTui
 };

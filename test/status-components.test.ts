@@ -29,8 +29,8 @@ mock.module("../src/opentui-runtime.js", () => {
       each: readonly unknown[];
       children: (item: unknown, index: () => number) => unknown;
     }) => props.each.map((item, index) => props.children(item, () => index)),
-    Show: (props: { when: unknown; children: unknown }) =>
-      props.when ? props.children : null,
+    Show: (props: { when: unknown; children: unknown; fallback?: unknown }) =>
+      props.when ? props.children : (props.fallback ?? null),
     createEffect: solid.createEffect,
     createMemo,
     createSignal,
@@ -470,8 +470,8 @@ describe("shared status progress", () => {
     expect(homeProgress).toBeDefined();
     expect(sideProgress).toBeDefined();
 
-    expect(text(homeProgress)).toBe(" 3/10");
-    expect(text(sideProgress)).toBe(" 3/10");
+    expect(text(homeProgress)).toBe(" 3/10 ");
+    expect(text(sideProgress)).toBe(" 3/10 ");
     expect(text(sideProgress)).toBe(text(homeProgress));
 
     const homeBar = findBar(home);
@@ -632,6 +632,56 @@ describe("slot bridge under the host runtime", () => {
   });
 });
 
+describe("StatusPanel alignment (#96)", () => {
+  it("centres the panel block by default", () => {
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")] });
+    expect(tree.props.alignItems).toBe("center");
+    expect(tree.props.width).toBe("100%");
+  });
+
+  it("left-aligns with align start", () => {
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")], align: "start" });
+    expect(tree.props.alignItems).toBe("flex-start");
+    // The inner column keeps the full width, as before the centred block.
+    expect(tree.props.children.props.width).toBe("100%");
+  });
+
+  it("keeps the rows inside the centred block", () => {
+    const out = text(resolve(StatusPanel({ statuses: [status("p", "ok", "fine", undefined, "1.2.3")] })));
+    expect(out).toContain("p 1.2.3");
+    expect(out).toContain(": fine");
+    const tree: any = StatusPanel({ statuses: [status("p", "ok", "fine")] });
+    const inner = tree.props.children;
+    expect(inner.type).toBe("box");
+    expect(inner.props.flexDirection).toBe("column");
+    expect(inner.props.width).toBeUndefined();
+    // Rows stay left-aligned inside the centred block.
+    expect(inner.props.alignItems).toBe("flex-start");
+  });
+});
+
+describe("StatusLine idle and inline styling (#96)", () => {
+  it("gives the idle row the same width as the active rows", () => {
+    const tree: any = resolve(StatusLine({ statuses: [], idleText: "🧠 1.0.0", width: 30 }));
+    const row = findAll(tree, "box").find((b: any) => b.props.flexDirection === "row");
+    expect(row.props.width).toBe(30);
+  });
+
+  it("renders the inline label bold in labelColor", () => {
+    const tree: any = resolve(
+      StatusLine({
+        statuses: [status("mail", "busy", "sync")],
+        layout: "inline",
+        label: "Mail",
+        labelColor: "#abcdef",
+      }),
+    );
+    const bold = findAll(tree, "text").find((t: any) => t.props.fg === "#abcdef");
+    expect(bold).toBeDefined();
+    expect(text(tree)).toContain("⟳ Mail: sync");
+  });
+});
+
 describe("StatusLine", () => {
   it("hides ok and shows warn/error/busy only", () => {
     const out = text(
@@ -648,9 +698,10 @@ describe("StatusLine", () => {
     );
 
     expect(out).not.toContain("okp");
-    expect(out).toContain("⚠ warnp: slow");
-    expect(out).toContain("✗ errp: down");
-    expect(out).toContain("⟳ busyp: working");
+    // stacked layout: `<symbol> <plugin>` on row 1, the summary on row 2
+    expect(out).toContain("⚠ warnpslow");
+    expect(out).toContain("✗ errpdown");
+    expect(out).toContain("⟳ busypworking");
   });
 
   it("includes the progress label", () => {
@@ -658,6 +709,109 @@ describe("StatusLine", () => {
       resolve(
         StatusLine({
           statuses: [status("mail", "busy", "sync", { current: 3, total: 10 })],
+        }),
+      ),
+    );
+    expect(out).toContain("⟳ mail 3/10");
+    expect(out).toContain("sync");
+  });
+
+  it("stacks symbol + plugin + bar on row 1 and the summary on row 2 (#96)", () => {
+    const rendered = resolve(
+      StatusLine({
+        statuses: [
+          status("brain", "busy", "Indexing session-sw6 — 1 204 of 9 403 files", {
+            current: 3,
+            total: 10,
+          }),
+        ],
+      }),
+    );
+    const rowBox = findAll(rendered, "box").find(
+      (box: any) => box.props.flexDirection === "column" && box.props.width === "100%" &&
+        Array.isArray(box.props.children) && box.props.children.length === 2,
+    );
+    expect(rowBox).toBeDefined();
+    const [first, second] = rowBox.props.children;
+    expect(text(resolve(first))).toContain("⟳ brain");
+    expect(findBar(resolve(first))).toBeDefined();
+    expect(text(resolve(first))).not.toContain("Indexing");
+    expect(text(resolve(second))).toBe("Indexing session-sw6 — 1 204 of 9 403 files");
+    expect(findBar(resolve(second))).toBeUndefined();
+
+    // Row 1 spans the width; a flex-grow spacer sits right before the
+    // progress view, so count + bar end flush right (#96).
+    const row1 = resolve(first);
+    expect(row1.props.width).toBe("100%");
+    const kids = row1.props.children;
+    const spacerIndex = kids.findIndex((k: any) => k?.props?.flexGrow === 1);
+    expect(spacerIndex).toBe(kids.length - 2);
+  });
+
+  it("emits no summary text node for an empty summary (#91)", () => {
+    const rendered = resolve(StatusLine({ statuses: [status("p", "warn", "")] }));
+    const texts = findAll(rendered, "text").map((node: any) => text(node));
+    expect(texts.every((t: string) => t.length > 0)).toBe(true);
+    expect(text(rendered)).toBe("⚠ p");
+  });
+
+  it("shows label instead of the plugin id on row 1 (#96)", () => {
+    const out = text(
+      resolve(
+        StatusLine({
+          statuses: [status("brain", "busy", "Indexing", { current: 1, total: 4 })],
+          label: "Brain",
+        }),
+      ),
+    );
+    expect(out).toContain("⟳ Brain 1/4");
+    expect(out).not.toContain("brain");
+  });
+
+  it("renders the idle row when nothing is visible and idleText is set (#96)", () => {
+    const rendered = resolve(
+      StatusLine({
+        statuses: [status("brain", "ok", "ready")],
+        label: "Brain",
+        idleText: "🧠 1.12.3",
+      }),
+    );
+    expect(text(rendered)).toBe("Brain 🧠 1.12.3");
+    const texts = findAll(rendered, "text").map((node: any) => text(node));
+    expect(texts.every((t: string) => t.length > 0)).toBe(true);
+  });
+
+  it("paints the label bold in labelColor (#96)", () => {
+    const rendered = resolve(
+      StatusLine({ statuses: [], label: "Brain", idleText: "🧠 v", labelColor: "#fafafa" }),
+    );
+    const label = findAll(rendered, "text").find((node: any) => node.props.fg === "#fafafa");
+    expect(label).toBeDefined();
+    expect(findAll(label, "b")).toHaveLength(1);
+    expect(text(label)).toBe("Brain");
+  });
+
+  it("switches from the idle row to the status rows in a slot (#96)", () => {
+    const [statuses, setStatuses] = createSignal<PluginStatus[]>([status("brain", "ok", "ready")]);
+    const host = mountSlot(
+      (props: { statuses: unknown }) =>
+        StatusLine({ statuses: props.statuses as any, label: "Brain", idleText: "🧠 v" }),
+      statuses,
+    );
+    expect(host.output()).toContain("Brain 🧠 v");
+    setStatuses([status("brain", "busy", "Indexing", { current: 2, total: 4 })]);
+    expect(host.output()).toContain("⟳ Brain");
+    expect(host.output()).toContain("Indexing");
+    expect(host.output()).not.toContain("🧠 v");
+    host.dispose();
+  });
+
+  it("keeps the single-row form with layout inline", () => {
+    const out = text(
+      resolve(
+        StatusLine({
+          statuses: [status("mail", "busy", "sync", { current: 3, total: 10 })],
+          layout: "inline",
         }),
       ),
     );
@@ -683,7 +837,8 @@ describe("StatusLine", () => {
     setStatuses([status("mail", "warn", "Slow", { current: 3, total: 10 })]);
 
     expect(host.mounts()).toBe(1);
-    expect(host.output()).toContain("Slow 3/10");
+    expect(host.output()).toContain("3/10");
+    expect(host.output()).toContain("Slow");
     host.dispose();
   });
 });

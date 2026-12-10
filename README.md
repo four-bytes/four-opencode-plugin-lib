@@ -181,19 +181,28 @@ const tui = (api) => {
   `createSlotStatusBridge()` is the bus-free core for custom wiring and tests.
   When the Go bus is unreachable, one `MemoryBusTui` fallback is reused and
   reconnect attempts back off to 60 s (no new fallback per retry).
-- `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`
+- `StatusPanel`: one line per plugin — `<symbol> <plugin> [<version>]: <summary>`,
+  centred as one block in the slot by default (rows stay left-aligned inside
+  it, so several plugins stack consistently); `align: "start"` left-aligns it
   with `✓` ok, `⚠` warn, `✗` error, `⟳` busy. It shows the version and renders
   the shared progress element when a status has progress: the `ProgressBar`
   with its centred `xx.x%` label inside the bar, filled with the state tone
   colour and a black/white label picked for contrast.
-- `StatusLine`: sidebar variant, same format and the same shared progress
-  element and tone colours as `StatusPanel`, but only `warn` / `error` / `busy`;
-  it omits the version.
+- `StatusLine`: sidebar variant with the same shared progress element and tone
+  colours as `StatusPanel`, but only `warn` / `error` / `busy`; it omits the
+  version. Default `layout: "stacked"` renders up to two rows per status — row 1
+  `<symbol> <plugin> … [count + bar]` (count and bar flush right), row 2 the
+  summary at full width, omitted for an empty summary — so a
+  long summary never pushes the bar onto a second line in a narrow sidebar.
+  `layout: "inline"` keeps the single row `<symbol> <plugin>: <summary> [bar]`.
+  `label` replaces the plugin id (e.g. `Brain`) and renders bold, in
+  `labelColor` when given; `idleText` renders an identity row (`<label>
+  <idleText>`, only the idle text muted) while no `warn` / `error` / `busy`
+  status is visible, so a sidebar needs no own switch between header and status.
 - `StatusPanel` props include `emptyText`. `emptyText: ""` means "no
   empty-state line": the node is omitted entirely, not rendered empty (an
-  empty `<text>` crashes the host renderer, #91). `StatusLine` has no empty
-  state at all — it renders nothing when no `warn` / `error` / `busy` status
-  exists.
+  empty `<text>` crashes the host renderer, #91). `StatusLine` renders nothing
+  when no `warn` / `error` / `busy` status exists, unless `idleText` is set.
 - **Colours follow the opencode theme.** Pass
   `theme={statusThemeFromOpencode(api.theme.current)}` to `StatusPanel` /
   `StatusLine`, or use its fields for a bare `ProgressBar`
