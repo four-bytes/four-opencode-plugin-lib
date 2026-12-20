@@ -279,13 +279,17 @@ export const tui = (context: any) => {
   empty (an empty `<text>` crashes the host renderer, #91).
 - `MeterRow` is one row — label, bar, optional `trailing` text (e.g. the reset
   time). Use it when you need a different layout than `UsageMeter`.
-  `PercentBar` is the bare bar (`percent`, `barWidth`, `tone`, `showLabel`), a
-  fixed-width analogue of `ProgressBar` for "used percent" rather than
-  `current/total`.
+  `PercentBar` is the bare bar (`percent`, `barWidth`, `tone`, `showLabel`,
+  `pace`, `paceChar`), a fixed-width analogue of `ProgressBar` for "used
+  percent" rather than `current/total`. An optional `pace` (expected usage
+  percent 0–100) draws a thin tick (default `│`, override with `paceChar`) at
+  `round(pace / 100 × barWidth)`; it only replaces a space, never a label
+  digit, and leaves the output unchanged when omitted.
 - `usage-view.ts` is the pure model behind them:
   `clampPercent`, `formatPercent` (never `100` for an unused meter),
-  `percentTone`, `meterColor`, `readMeterItems`, plus the `MeterItem` /
-  `MeterTone` / `MeterSource` types.
+  `percentTone`, `meterColor`, `readMeterItems`, `paceFromWindow` (elapsed
+  share of a window from a reset time, 0–100 or `undefined`), plus the
+  `MeterItem` / `MeterTone` / `MeterSource` types.
 - `StatusTheme.accent` (default `#8caaee`) is the heading colour.
   `statusThemeFromOpencode` resolves it as `accent` → `primary` →
   `hue.accent[500]` → default, which covers V1 `api.theme.current` and V2

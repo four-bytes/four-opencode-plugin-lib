@@ -2,11 +2,14 @@
 // type-check against the shipped declarations in dist/, never the library
 // sources under src/.
 import {
+  PercentBar,
   ProgressBar,
   Spinner,
   StatusLine,
   StatusPanel,
   TokenMeter,
+  paceFromWindow,
+  type PercentBarProps,
   type ProgressBarProps,
   type SpinnerProps,
   type StatusLineProps,
@@ -19,8 +22,10 @@ const spinnerProps: SpinnerProps = { interval: 80 };
 const panelProps: StatusPanelProps = { statuses: [], title: "Plugins" };
 const lineProps: StatusLineProps = { statuses: [] };
 const meterProps: TokenMeterProps = { tokens: 10, softLimit: 100 };
+const percentProps: PercentBarProps = { percent: 40, pace: 42, paceChar: "│" };
 
 export const components = {
+  PercentBar,
   ProgressBar,
   Spinner,
   StatusLine,
@@ -34,4 +39,10 @@ export const props = {
   panelProps,
   lineProps,
   meterProps,
+  percentProps,
 };
+
+export const pace = paceFromWindow(
+  new Date(Date.now() + 60_000),
+  120_000,
+);
