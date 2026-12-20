@@ -2,6 +2,26 @@
 
 Entries from 0.12.0 onwards. Earlier releases are documented in the git history.
 
+## [0.18.0] - 2026-12-20
+
+### Added
+- **`PercentBar` pace marker and `paceFromWindow` helper (#175).**
+  `PercentBar` takes an optional `pace` (expected usage percent 0–100) and
+  `paceChar` (default `│`) and draws a thin vertical tick at
+  `round(pace / 100 × barWidth)`, clamped to `[0, barWidth - 1]`. The tick
+  only replaces a space and never a label digit, keeps the readable per-cell
+  text colour, and output is byte-identical when `pace` is omitted.
+  `paceFromWindow(resetsAt, windowMs, now?)` returns the elapsed share of the
+  window (`100 * (1 - remaining / windowMs)`, clamped to 0–100) for a reset
+  time, or `undefined` for an invalid/missing date, window or `now`. Exported
+  from the package root and `./tui-components`.
+
+### Tests
+- `test/usage-meter.test.ts`: tick positions (0 / 50 / 99.9 / 100 and
+  out-of-range paces), label-digit collision, absent `pace`, `paceChar`
+  override, readable tick colour on fill and track, `paceFromWindow` edge
+  cases and the root export.
+
 ## [0.17.0] - 2026-12-09
 
 ### Added

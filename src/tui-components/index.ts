@@ -28,6 +28,7 @@ export {
   clampPercent,
   formatPercent,
   meterColor,
+  paceFromWindow,
   percentTone,
   readMeterItems,
 } from "../usage-view.js";

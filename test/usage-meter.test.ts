@@ -37,7 +37,7 @@ mock.module("../src/opentui-runtime.js", () => {
 const { PercentBar } = await import("../src/tui-components/percent-bar");
 const { MeterRow } = await import("../src/tui-components/meter-row");
 const { UsageMeter } = await import("../src/tui-components/usage-meter");
-const { clampPercent, formatPercent, meterColor, percentTone, readMeterItems } =
+const { clampPercent, formatPercent, meterColor, paceFromWindow, percentTone, readMeterItems } =
   await import("../src/usage-view");
 const { DEFAULT_STATUS_THEME } = await import("../src/status-view");
 const { statusThemeFromOpencode } = await import("../src/opencode-theme");
@@ -265,6 +265,51 @@ describe("usage-view", () => {
     expect(meterColor("ok")).toBe(DEFAULT_STATUS_THEME.ok);
     expect(meterColor("error", {})).toBe(DEFAULT_STATUS_THEME.error);
   });
+
+  it("paceFromWindow computes the elapsed share for ISO and Date input", () => {
+    const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const windowMs = 5 * 60 * 60 * 1000;
+    const halfRemaining = new Date(now + windowMs / 2);
+    expect(paceFromWindow(halfRemaining, windowMs, now)).toBeCloseTo(50, 10);
+    expect(paceFromWindow(halfRemaining.toISOString(), windowMs, now)).toBeCloseTo(50, 10);
+    expect(
+      paceFromWindow(new Date(now + (windowMs * 3) / 4), windowMs, now),
+    ).toBeCloseTo(25, 10);
+  });
+
+  it("paceFromWindow clamps past and beyond-window resets", () => {
+    const now = 1_000_000;
+    const windowMs = 10_000;
+    expect(paceFromWindow(new Date(now - 5_000), windowMs, now)).toBe(100);
+    expect(paceFromWindow(new Date(now), windowMs, now)).toBe(100);
+    expect(paceFromWindow(new Date(now + windowMs), windowMs, now)).toBe(0);
+    expect(paceFromWindow(new Date(now + windowMs * 2), windowMs, now)).toBe(0);
+  });
+
+  it("paceFromWindow returns undefined for invalid inputs", () => {
+    const now = 1_000_000;
+    const windowMs = 10_000;
+    const reset = new Date(now + 5_000);
+    expect(paceFromWindow(undefined, windowMs, now)).toBeUndefined();
+    expect(paceFromWindow(null, windowMs, now)).toBeUndefined();
+    expect(paceFromWindow("", windowMs, now)).toBeUndefined();
+    expect(paceFromWindow("   ", windowMs, now)).toBeUndefined();
+    expect(paceFromWindow("not-a-date", windowMs, now)).toBeUndefined();
+    expect(paceFromWindow(new Date("invalid"), windowMs, now)).toBeUndefined();
+    expect(paceFromWindow(reset, 0, now)).toBeUndefined();
+    expect(paceFromWindow(reset, -1, now)).toBeUndefined();
+    expect(paceFromWindow(reset, Number.NaN, now)).toBeUndefined();
+    expect(paceFromWindow(reset, Number.POSITIVE_INFINITY, now)).toBeUndefined();
+    expect(paceFromWindow(reset, windowMs, Number.NaN)).toBeUndefined();
+    expect(paceFromWindow(reset, windowMs, Number.POSITIVE_INFINITY)).toBeUndefined();
+  });
+
+  it("exports paceFromWindow from the package root", async () => {
+    const root = await import("../src/index");
+    expect(typeof root.paceFromWindow).toBe("function");
+    const now = 1_000_000;
+    expect(root.paceFromWindow(new Date(now + 5_000), 10_000, now)).toBeCloseTo(50, 10);
+  });
 });
 
 describe("PercentBar", () => {
@@ -329,6 +374,75 @@ describe("PercentBar", () => {
     // ok green is light → dark label; default track is dark → light label.
     expect(cells.slice(0, 5).every((cell) => cell.fg === "#000000")).toBe(true);
     expect(cells.slice(5).every((cell) => cell.fg === "#ffffff")).toBe(true);
+  });
+
+  it("places the pace tick at the expected cell for 0 / 50 / 99.9 / 100 and out-of-range paces", () => {
+    const cases: Array<{ pace: number; tick: number }> = [
+      { pace: 0, tick: 0 },
+      { pace: 50, tick: 5 },
+      { pace: 99.9, tick: 9 },
+      { pace: 100, tick: 9 },
+      { pace: -25, tick: 0 },
+      { pace: 150, tick: 9 },
+    ];
+
+    for (const { pace, tick } of cases) {
+      const label = barLabel(
+        resolve(PercentBar({ percent: 50, pace, showLabel: false })),
+      );
+      expect(label).toHaveLength(10);
+      expect([...label].filter((char) => char === "│")).toHaveLength(1);
+      expect([...label].findIndex((char) => char === "│")).toBe(tick);
+    }
+  });
+
+  it("keeps label digits over the tick and places the tick in a free cell", () => {
+    expect(barLabel(resolve(PercentBar({ percent: 50, pace: 50 })))).toBe(
+      "    50    ",
+    );
+    expect(barLabel(resolve(PercentBar({ percent: 50, pace: 20 })))).toBe(
+      "  │ 50    ",
+    );
+  });
+
+  it("emits no tick when pace is absent", () => {
+    const withLabel = barLabel(resolve(PercentBar({ percent: 50 })));
+    expect(withLabel).toBe("    50    ");
+    expect(withLabel).not.toContain("│");
+
+    const hidden = barLabel(
+      resolve(PercentBar({ percent: 50, showLabel: false })),
+    );
+    expect(hidden).toBe("          ");
+    expect(hidden).not.toContain("│");
+  });
+
+  it("honours paceChar", () => {
+    const label = barLabel(
+      resolve(
+        PercentBar({
+          percent: 50,
+          pace: 20,
+          showLabel: false,
+          paceChar: "^",
+        }),
+      ),
+    );
+    expect(label).toBe("  ^       ");
+  });
+
+  it("colours the tick with the readable text colour for its cell", () => {
+    const fillCells = barCells(
+      resolve(PercentBar({ percent: 50, pace: 20, showLabel: false })),
+    );
+    expect(fillCells[2]!.char).toBe("│");
+    expect(fillCells[2]!.fg).toBe("#000000");
+
+    const trackCells = barCells(
+      resolve(PercentBar({ percent: 50, pace: 80, showLabel: false })),
+    );
+    expect(trackCells[8]!.char).toBe("│");
+    expect(trackCells[8]!.fg).toBe("#ffffff");
   });
 });
 

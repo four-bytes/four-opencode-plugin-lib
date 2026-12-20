@@ -35,5 +35,11 @@ export interface PercentToneOptions {
     extraUsage?: boolean;
 }
 export declare function percentTone(percent: number, opts?: PercentToneOptions): MeterTone;
+/**
+ * Expected usage share for a window that resets at `resetsAt`: the percent
+ * that would be spent if usage were spread evenly over `windowMs`.
+ * Returns `undefined` for a missing/invalid date, `windowMs` or `now`.
+ */
+export declare function paceFromWindow(resetsAt: string | Date | null | undefined, windowMs: number, now?: number): number | undefined;
 /** Theme colour for a meter tone, falling back to the default theme. */
 export declare function meterColor(tone: MeterTone, theme?: StatusTheme): string;

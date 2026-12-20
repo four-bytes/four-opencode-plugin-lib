@@ -71,6 +71,29 @@ export function percentTone(
   return "ok";
 }
 
+/**
+ * Expected usage share for a window that resets at `resetsAt`: the percent
+ * that would be spent if usage were spread evenly over `windowMs`.
+ * Returns `undefined` for a missing/invalid date, `windowMs` or `now`.
+ */
+export function paceFromWindow(
+  resetsAt: string | Date | null | undefined,
+  windowMs: number,
+  now = Date.now(),
+): number | undefined {
+  if (!Number.isFinite(windowMs) || windowMs <= 0) return undefined;
+  if (!Number.isFinite(now)) return undefined;
+  const resetMs =
+    resetsAt instanceof Date
+      ? resetsAt.getTime()
+      : typeof resetsAt === "string" && resetsAt.trim() !== ""
+        ? Date.parse(resetsAt)
+        : Number.NaN;
+  if (!Number.isFinite(resetMs)) return undefined;
+  const remaining = resetMs - now;
+  return clampPercent(100 * (1 - remaining / windowMs));
+}
+
 /** Theme colour for a meter tone, falling back to the default theme. */
 export function meterColor(tone: MeterTone, theme?: StatusTheme): string {
   return statusColor(tone, theme);

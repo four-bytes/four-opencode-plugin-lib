@@ -19,6 +19,10 @@ export interface PercentBarProps {
   theme?: StatusTheme;
   /** Centred percent label across the cells. Default true. */
   showLabel?: boolean;
+  /** Expected usage percent 0–100; draws a pace tick. */
+  pace?: number;
+  /** Tick character for `pace`. Default `│`. */
+  paceChar?: string;
   width?: number | "auto" | `${number}%`;
 }
 
@@ -42,7 +46,22 @@ export function PercentBar(props: PercentBarProps) {
   const fillFg = () => readableTextColor(fillBg());
   const trackFg = () => readableTextColor(trackBg());
   const label = () => (props.showLabel === false ? "" : formatPercent(percent()));
-  const cells = () => Array.from(centerText(label(), barWidth()));
+  const paceIndex = () => {
+    const pace = props.pace;
+    const width = barWidth();
+    if (pace === undefined || !Number.isFinite(pace) || width <= 0) return -1;
+    const cell = Math.round((pace / 100) * width);
+    return Math.max(0, Math.min(width - 1, cell));
+  };
+  const cells = () => {
+    const chars = Array.from(centerText(label(), barWidth()));
+    const index = paceIndex();
+    // The tick never overwrites a label digit: only a space is replaced.
+    if (index >= 0 && chars[index] === " ") {
+      chars[index] = props.paceChar ?? "│";
+    }
+    return chars;
+  };
 
   return jsx("box", {
     flexDirection: "row",

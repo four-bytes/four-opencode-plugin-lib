@@ -579,6 +579,17 @@ function percentTone(percent, opts) {
     return "warn";
   return "ok";
 }
+function paceFromWindow(resetsAt, windowMs, now = Date.now()) {
+  if (!Number.isFinite(windowMs) || windowMs <= 0)
+    return;
+  if (!Number.isFinite(now))
+    return;
+  const resetMs = resetsAt instanceof Date ? resetsAt.getTime() : typeof resetsAt === "string" && resetsAt.trim() !== "" ? Date.parse(resetsAt) : Number.NaN;
+  if (!Number.isFinite(resetMs))
+    return;
+  const remaining = resetMs - now;
+  return clampPercent(100 * (1 - remaining / windowMs));
+}
 function meterColor(tone, theme) {
   return statusColor(tone, theme);
 }
@@ -597,7 +608,22 @@ function PercentBar(props) {
   const fillFg = () => readableTextColor(fillBg());
   const trackFg = () => readableTextColor(trackBg());
   const label = () => props.showLabel === false ? "" : formatPercent(percent());
-  const cells = () => Array.from(centerText(label(), barWidth()));
+  const paceIndex = () => {
+    const pace = props.pace;
+    const width = barWidth();
+    if (pace === undefined || !Number.isFinite(pace) || width <= 0)
+      return -1;
+    const cell = Math.round(pace / 100 * width);
+    return Math.max(0, Math.min(width - 1, cell));
+  };
+  const cells = () => {
+    const chars = Array.from(centerText(label(), barWidth()));
+    const index = paceIndex();
+    if (index >= 0 && chars[index] === " ") {
+      chars[index] = props.paceChar ?? "\u2502";
+    }
+    return chars;
+  };
   return jsx("box", {
     flexDirection: "row",
     get width() {
@@ -824,6 +850,7 @@ export {
   statusThemeFromOpencode,
   readMeterItems,
   percentTone,
+  paceFromWindow,
   meterColor,
   formatPercent,
   clampPercent,

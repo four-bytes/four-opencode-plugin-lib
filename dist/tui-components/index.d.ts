@@ -17,7 +17,7 @@ export type { MeterRowProps } from "./meter-row.js";
 export { UsageMeter } from "./usage-meter.js";
 export type { UsageMeterProps } from "./usage-meter.js";
 export type { MeterItem, MeterTone, MeterSource, PercentToneOptions, } from "../usage-view.js";
-export { clampPercent, formatPercent, meterColor, percentTone, readMeterItems, } from "../usage-view.js";
+export { clampPercent, formatPercent, meterColor, paceFromWindow, percentTone, readMeterItems, } from "../usage-view.js";
 export type { StatusSource, StatusTheme } from "../status-view.js";
 export { DEFAULT_STATUS_THEME } from "../status-view.js";
 export { statusThemeFromOpencode, toHexColor } from "../opencode-theme.js";

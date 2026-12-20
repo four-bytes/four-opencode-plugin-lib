@@ -10,6 +10,10 @@ export interface PercentBarProps {
     theme?: StatusTheme;
     /** Centred percent label across the cells. Default true. */
     showLabel?: boolean;
+    /** Expected usage percent 0–100; draws a pace tick. */
+    pace?: number;
+    /** Tick character for `pace`. Default `│`. */
+    paceChar?: string;
     width?: number | "auto" | `${number}%`;
 }
 /**
